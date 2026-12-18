@@ -1,0 +1,2246 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#1B365D" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Alquileres y Lavadero" />
+  <title>Gestión Integral — Alquileres y Lavadero</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Fuente Inter para máxima legibilidad -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+          },
+          colors: {
+            navy: {
+              DEFAULT: '#1B365D',
+              dark: '#122643',
+              light: '#2A4B7C',
+            },
+            graphite: '#2D3748',
+            surface: '#F4F6F9',
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body {
+      font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background-color: #F4F6F9;
+      color: #1A202C;
+      margin: 0;
+      line-height: 1.5;
+    }
+    /* Evitar animaciones innecesarias para mayor sobriedad */
+    * {
+      transition: none !important;
+      box-sizing: border-box;
+    }
+    /* Inputs grandes y claros */
+    input, select, textarea {
+      font-size: 1rem;
+    }
+    /* Estilos de respaldo integrados para uso 100% sin conexión (si no carga el CDN) */
+    .hidden { display: none !important; }
+    header { background-color: #1B365D; color: #FFFFFF; }
+    nav { background-color: #FFFFFF; border-bottom: 1px solid #CBD5E1; }
+    main { max-width: 72rem; width: 100%; margin: 0 auto; padding: 1.5rem 1rem; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { padding: 0.75rem; border-bottom: 1px solid #E2E8F0; }
+    button { cursor: pointer; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- =====================================================================
+       ENCABEZADO PRINCIPAL Y NAVEGACIÓN
+       ===================================================================== -->
+  <header class="bg-navy text-white border-b-4 border-navy-dark shadow-sm">
+    <div class="max-w-6xl mx-auto px-4 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+      <div>
+        <h1 class="text-xl sm:text-2xl font-bold tracking-tight">Gestión Integral</h1>
+        <p class="text-sm sm:text-base text-slate-200">Administración de Alquileres y Lavadero</p>
+      </div>
+      <div class="text-left sm:text-right flex flex-col sm:items-end gap-1.5">
+        <p id="currentDateDisplay" class="text-sm sm:text-base font-medium text-slate-100 capitalize"></p>
+        <div class="flex flex-wrap items-center gap-2">
+          <span id="syncStatusBadge" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-bold bg-slate-700 text-white border border-slate-400">
+            <span id="syncStatusDot" class="w-2.5 h-2.5 rounded-full bg-amber-400 inline-block"></span>
+            <span id="syncStatusText">Iniciando sincronización...</span>
+          </span>
+          <button type="button" onclick="openSyncModal()"
+            class="px-3 py-1 rounded-md text-xs font-bold bg-white text-navy hover:bg-slate-100 border border-slate-300 cursor-pointer">
+            Vincular Celular / PC
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Navegación de 3 pestañas grandes -->
+    <nav class="bg-white border-b border-slate-300">
+      <div class="max-w-6xl mx-auto px-2 sm:px-4 grid grid-cols-3 gap-1 sm:gap-3 py-2">
+        <button id="tab-alquileres" onclick="switchTab('alquileres')"
+          class="tab-btn py-3 px-2 sm:px-4 rounded-lg text-sm sm:text-lg font-bold border-2 text-center cursor-pointer">
+          1. Alquileres (Dpto)
+        </button>
+        <button id="tab-lavadero" onclick="switchTab('lavadero')"
+          class="tab-btn py-3 px-2 sm:px-4 rounded-lg text-sm sm:text-lg font-bold border-2 text-center cursor-pointer">
+          2. Lavadero
+        </button>
+        <button id="tab-resumen" onclick="switchTab('resumen')"
+          class="tab-btn py-3 px-2 sm:px-4 rounded-lg text-sm sm:text-lg font-bold border-2 text-center cursor-pointer">
+          3. Resumen y Caja
+        </button>
+      </div>
+    </nav>
+  </header>
+
+  <!-- Aviso flotante (Toast) para feedback inmediato sin usar alert() -->
+  <div id="toast" class="hidden fixed bottom-5 right-5 z-50 bg-navy text-white px-5 py-3.5 rounded-lg shadow-lg border-2 border-white text-base font-semibold max-w-md">
+    <span id="toastMessage">Operación registrada.</span>
+  </div>
+
+  <!-- =====================================================================
+       CONTENIDO PRINCIPAL
+       ===================================================================== -->
+  <main class="max-w-6xl w-full mx-auto px-4 py-6 flex-1">
+
+    <!-- ===================================================================
+         MÓDULO 1: ALQUILERES (DEPARTAMENTO)
+         =================================================================== -->
+    <section id="view-alquileres" class="space-y-6">
+
+      <!-- Aviso superior discreto de salidas o saldos pendientes -->
+      <div id="rentalAlertsContainer" class="hidden bg-amber-50 border-2 border-amber-500 rounded-lg p-4">
+        <div class="flex items-start gap-3">
+          <div class="text-amber-800 font-extrabold text-xl leading-none mt-0.5">!</div>
+          <div class="space-y-1">
+            <h3 class="text-base font-bold text-amber-950">Avisos del Departamento</h3>
+            <ul id="rentalAlertsList" class="text-sm sm:text-base text-amber-900 list-disc pl-5 space-y-1"></ul>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tablero de 4 Habitaciones -->
+      <div class="bg-white border border-slate-300 rounded-lg p-5 shadow-sm">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-4 pb-3 border-b border-slate-200">
+          <div>
+            <h2 class="text-xl font-bold text-navy">Tablero de Habitaciones</h2>
+            <p class="text-sm text-slate-600">Toque una habitación para registrar ingreso, cobrar saldo o liberar.</p>
+          </div>
+          <div class="flex flex-wrap gap-2 text-xs sm:text-sm font-semibold">
+            <span class="px-3 py-1 rounded-md bg-emerald-100 text-emerald-900 border border-emerald-400">Libre</span>
+            <span class="px-3 py-1 rounded-md bg-rose-100 text-rose-950 border border-rose-400">Ocupada</span>
+            <span class="px-3 py-1 rounded-md bg-amber-100 text-amber-950 border border-amber-400">Limpieza / Sale hoy</span>
+          </div>
+        </div>
+
+        <div id="roomsGrid" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <!-- Renderizado dinámico de las 4 habitaciones -->
+        </div>
+      </div>
+
+      <!-- Egresos del Departamento -->
+      <div class="bg-white border border-slate-300 rounded-lg p-5 shadow-sm">
+        <h2 class="text-xl font-bold text-navy mb-4 pb-2 border-b border-slate-200">Cargar Egreso del Departamento</h2>
+        <form id="formRentalExpense" onsubmit="handleRentalExpense(event)" class="grid grid-cols-1 md:grid-cols-12 gap-4">
+          <div class="md:col-span-3">
+            <label class="block text-sm font-bold text-graphite mb-1">Categoría</label>
+            <select id="rentalExpCategory" required class="w-full p-3 border-2 border-slate-300 rounded-lg bg-white focus:border-navy outline-none">
+              <option value="Alquiler">Alquiler</option>
+              <option value="Luz / Agua / Gas">Luz / Agua / Gas</option>
+              <option value="Internet">Internet</option>
+              <option value="Lavandería / Blanquería">Lavandería / Blanquería</option>
+              <option value="Mantenimiento">Mantenimiento</option>
+              <option value="Insumos">Insumos</option>
+              <option value="Otros">Otros</option>
+            </select>
+          </div>
+          <div class="md:col-span-2">
+            <label class="block text-sm font-bold text-graphite mb-1">Monto ($)</label>
+            <input type="number" id="rentalExpAmount" min="1" step="1" required placeholder="Ej: 15000"
+              class="w-full p-3 border-2 border-slate-300 rounded-lg focus:border-navy outline-none" />
+          </div>
+          <div class="md:col-span-2">
+            <label class="block text-sm font-bold text-graphite mb-1">Medio de Pago</label>
+            <select id="rentalExpPayment" required class="w-full p-3 border-2 border-slate-300 rounded-lg bg-white focus:border-navy outline-none">
+              <option value="Efectivo">Efectivo</option>
+              <option value="Transferencia">Transferencia</option>
+            </select>
+          </div>
+          <div class="md:col-span-3">
+            <label class="block text-sm font-bold text-graphite mb-1">Detalle / Observación</label>
+            <input type="text" id="rentalExpDetail" placeholder="Ej: Factura EDET o jabón"
+              class="w-full p-3 border-2 border-slate-300 rounded-lg focus:border-navy outline-none" />
+          </div>
+          <div class="md:col-span-2 flex items-end">
+            <button type="submit" class="w-full py-3 px-4 bg-rose-900 hover:bg-rose-950 text-white font-bold rounded-lg cursor-pointer">
+              Registrar Gasto
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Últimos Movimientos del Departamento -->
+      <div class="bg-white border border-slate-300 rounded-lg p-5 shadow-sm">
+        <h2 class="text-xl font-bold text-navy mb-4 pb-2 border-b border-slate-200">Últimos Movimientos del Departamento</h2>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="bg-slate-100 border-b-2 border-slate-300 text-graphite text-sm">
+                <th class="py-3 px-3 font-bold">Fecha</th>
+                <th class="py-3 px-3 font-bold">Tipo</th>
+                <th class="py-3 px-3 font-bold">Concepto / Detalle</th>
+                <th class="py-3 px-3 font-bold">Medio</th>
+                <th class="py-3 px-3 font-bold text-right">Monto</th>
+                <th class="py-3 px-3 font-bold text-center">Acción</th>
+              </tr>
+            </thead>
+            <tbody id="rentalTransactionsBody" class="divide-y divide-slate-200 text-sm sm:text-base">
+              <!-- Filas dinámicas -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================
+         MÓDULO 2: LAVADERO
+         =================================================================== -->
+    <section id="view-lavadero" class="hidden space-y-6">
+
+      <!-- Carga Rápida tipo Caja Registradora -->
+      <div class="bg-white border border-slate-300 rounded-lg p-5 shadow-sm">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-4 pb-3 border-b border-slate-200">
+          <div>
+            <h2 class="text-xl font-bold text-navy">Carga Rápida de Lavado</h2>
+            <p class="text-sm text-slate-600">1. Seleccione el servicio &nbsp;•&nbsp; 2. Elija el medio de pago &nbsp;•&nbsp; 3. Registre.</p>
+          </div>
+          <button onclick="openTariffsModal()" class="py-2 px-4 border-2 border-navy text-navy font-bold rounded-lg hover:bg-slate-100 text-sm cursor-pointer self-start sm:self-auto">
+            Editar tarifas
+          </button>
+        </div>
+
+        <!-- Botones grandes de servicios -->
+        <div id="washServicesGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-5">
+          <!-- Renderizado dinámico -->
+        </div>
+
+        <!-- Panel inferior de confirmación de lavado -->
+        <div class="bg-slate-50 border-2 border-slate-200 rounded-lg p-4 grid grid-cols-1 md:grid-cols-12 gap-4 items-end">
+          <div class="md:col-span-4">
+            <label class="block text-sm font-bold text-graphite mb-1">Empresa / Interno / Patente (opcional)</label>
+            <input type="text" id="washVehicle" placeholder="Ej: Interno 402 / AB123CD"
+              class="w-full p-3 border-2 border-slate-300 rounded-lg bg-white focus:border-navy outline-none" />
+          </div>
+
+          <div class="md:col-span-4">
+            <label class="block text-sm font-bold text-graphite mb-1">Medio de Pago</label>
+            <div class="grid grid-cols-2 gap-2">
+              <button type="button" id="washPayEfectivo" onclick="selectWashPayment('Efectivo')"
+                class="py-3 px-3 rounded-lg font-bold border-2 cursor-pointer text-base">
+                Efectivo
+              </button>
+              <button type="button" id="washPayTransferencia" onclick="selectWashPayment('Transferencia')"
+                class="py-3 px-3 rounded-lg font-bold border-2 cursor-pointer text-base">
+                Transferencia
+              </button>
+            </div>
+          </div>
+
+          <div class="md:col-span-4">
+            <button type="button" onclick="registerWashIncome()"
+              class="w-full py-3.5 px-5 bg-navy hover:bg-navy-dark text-white text-lg font-bold rounded-lg cursor-pointer shadow-sm">
+              Registrar Lavado
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Egresos del Lavadero -->
+      <div class="bg-white border border-slate-300 rounded-lg p-5 shadow-sm">
+        <h2 class="text-xl font-bold text-navy mb-4 pb-2 border-b border-slate-200">Cargar Egreso del Lavadero</h2>
+        <form id="formWashExpense" onsubmit="handleWashExpense(event)" class="grid grid-cols-1 md:grid-cols-12 gap-4">
+          <div class="md:col-span-3">
+            <label class="block text-sm font-bold text-graphite mb-1">Categoría</label>
+            <select id="washExpCategory" required class="w-full p-3 border-2 border-slate-300 rounded-lg bg-white focus:border-navy outline-none">
+              <option value="Alquiler">Alquiler</option>
+              <option value="Insumos de lavado">Insumos de lavado</option>
+              <option value="Jornales / Ayudantes">Jornales / Ayudantes</option>
+              <option value="Servicios Luz/Agua">Servicios Luz/Agua</option>
+              <option value="Mantenimiento">Mantenimiento</option>
+              <option value="Otros">Otros</option>
+            </select>
+          </div>
+          <div class="md:col-span-2">
+            <label class="block text-sm font-bold text-graphite mb-1">Monto ($)</label>
+            <input type="number" id="washExpAmount" min="1" step="1" required placeholder="Ej: 18000"
+              class="w-full p-3 border-2 border-slate-300 rounded-lg focus:border-navy outline-none" />
+          </div>
+          <div class="md:col-span-2">
+            <label class="block text-sm font-bold text-graphite mb-1">Medio de Pago</label>
+            <select id="washExpPayment" required class="w-full p-3 border-2 border-slate-300 rounded-lg bg-white focus:border-navy outline-none">
+              <option value="Efectivo">Efectivo</option>
+              <option value="Transferencia">Transferencia</option>
+            </select>
+          </div>
+          <div class="md:col-span-3">
+            <label class="block text-sm font-bold text-graphite mb-1">Detalle / Observación</label>
+            <input type="text" id="washExpDetail" placeholder="Ej: Bidón silicona / Pago ayudante"
+              class="w-full p-3 border-2 border-slate-300 rounded-lg focus:border-navy outline-none" />
+          </div>
+          <div class="md:col-span-2 flex items-end">
+            <button type="submit" class="w-full py-3 px-4 bg-rose-900 hover:bg-rose-950 text-white font-bold rounded-lg cursor-pointer">
+              Registrar Gasto
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Movimientos recientes del Lavadero -->
+      <div class="bg-white border border-slate-300 rounded-lg p-5 shadow-sm">
+        <h2 class="text-xl font-bold text-navy mb-4 pb-2 border-b border-slate-200">Movimientos Recientes del Lavadero</h2>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="bg-slate-100 border-b-2 border-slate-300 text-graphite text-sm">
+                <th class="py-3 px-3 font-bold">Fecha</th>
+                <th class="py-3 px-3 font-bold">Tipo</th>
+                <th class="py-3 px-3 font-bold">Concepto / Detalle</th>
+                <th class="py-3 px-3 font-bold">Medio</th>
+                <th class="py-3 px-3 font-bold text-right">Monto</th>
+                <th class="py-3 px-3 font-bold text-center">Acción</th>
+              </tr>
+            </thead>
+            <tbody id="washTransactionsBody" class="divide-y divide-slate-200 text-sm sm:text-base">
+              <!-- Filas dinámicas -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================
+         MÓDULO 3: RESUMEN Y CAJA
+         =================================================================== -->
+    <section id="view-resumen" class="hidden space-y-6">
+
+      <!-- Barra de Filtros de Período, Mes, Calendario y Exportación -->
+      <div class="bg-white border border-slate-300 rounded-lg p-5 shadow-sm space-y-4">
+        <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+          <div class="inline-flex flex-wrap rounded-lg border-2 border-navy overflow-hidden self-start">
+            <button type="button" id="period-hoy" onclick="setSummaryPeriod('hoy')" class="period-btn px-4 sm:px-5 py-2.5 text-sm sm:text-base font-bold cursor-pointer">Hoy</button>
+            <button type="button" id="period-semana" onclick="setSummaryPeriod('semana')" class="period-btn px-4 sm:px-5 py-2.5 text-sm sm:text-base font-bold cursor-pointer border-l-2 border-navy">Esta Semana</button>
+            <button type="button" id="period-mes" onclick="setSummaryPeriod('mes')" class="period-btn px-4 sm:px-5 py-2.5 text-sm sm:text-base font-bold cursor-pointer border-l-2 border-navy">Este Mes</button>
+            <button type="button" id="period-todo" onclick="setSummaryPeriod('todo')" class="period-btn px-4 sm:px-5 py-2.5 text-sm sm:text-base font-bold cursor-pointer border-l-2 border-navy">Todo</button>
+          </div>
+
+          <button type="button" onclick="exportToCSV()"
+            class="py-2.5 px-5 bg-emerald-800 hover:bg-emerald-900 text-white text-sm sm:text-base font-bold rounded-lg cursor-pointer self-start lg:self-auto">
+            Descargar Resumen (CSV / Excel)
+          </button>
+        </div>
+
+        <div class="pt-3 border-t border-slate-200 flex flex-col sm:flex-row flex-wrap items-start sm:items-center gap-4">
+          <div class="flex items-center gap-2">
+            <label for="summaryMonthPicker" class="text-sm font-bold text-graphite">Elegir mes:</label>
+            <input type="month" id="summaryMonthPicker" onchange="setSummaryMonth(this.value)"
+              class="px-3 py-2 border-2 border-slate-300 rounded-lg bg-white text-graphite font-bold focus:border-navy outline-none cursor-pointer" />
+          </div>
+          <div class="flex items-center gap-2">
+            <label for="summaryDatePicker" class="text-sm font-bold text-graphite">Elegir fecha exacta:</label>
+            <input type="date" id="summaryDatePicker" onchange="setSummaryDate(this.value)"
+              class="px-3 py-2 border-2 border-slate-300 rounded-lg bg-white text-graphite font-bold focus:border-navy outline-none cursor-pointer" />
+          </div>
+        </div>
+      </div>
+
+      <!-- Arqueo de Caja: Efectivo vs Transferencia -->
+      <div class="bg-white border border-slate-300 rounded-lg p-5 shadow-sm">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-4 pb-2 border-b border-slate-200">
+          <h2 class="text-xl font-bold text-navy">Arqueo de Caja (Efectivo vs. Transferencias)</h2>
+          <span id="arqueoPeriodLabel" class="px-3 py-1 rounded-md bg-slate-100 border border-slate-300 text-sm font-bold text-navy self-start sm:self-auto">Este Mes</span>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <!-- Caja Efectivo -->
+          <div class="bg-emerald-50 border-2 border-emerald-600 rounded-lg p-5 space-y-3">
+            <h3 class="text-lg font-extrabold text-emerald-950">Caja Efectivo en Mano</h3>
+            <div class="grid grid-cols-2 gap-3 text-sm sm:text-base">
+              <div class="bg-white p-3 rounded border border-emerald-200">
+                <p class="text-xs font-bold text-slate-600">Ingresos Efectivo</p>
+                <p id="cashIn" class="text-lg font-bold text-emerald-800">$0</p>
+              </div>
+              <div class="bg-white p-3 rounded border border-emerald-200">
+                <p class="text-xs font-bold text-slate-600">Egresos Efectivo</p>
+                <p id="cashOut" class="text-lg font-bold text-rose-800">$0</p>
+              </div>
+            </div>
+            <div class="pt-2 border-t border-emerald-300 flex justify-between items-center">
+              <span class="text-base font-bold text-emerald-950">Saldo en Efectivo:</span>
+              <span id="cashBalance" class="text-2xl sm:text-3xl font-extrabold text-emerald-950">$0</span>
+            </div>
+          </div>
+
+          <!-- Caja Transferencias -->
+          <div class="bg-slate-50 border-2 border-navy rounded-lg p-5 space-y-3">
+            <h3 class="text-lg font-extrabold text-navy">Banco / Transferencias</h3>
+            <div class="grid grid-cols-2 gap-3 text-sm sm:text-base">
+              <div class="bg-white p-3 rounded border border-slate-200">
+                <p class="text-xs font-bold text-slate-600">Ingresos Transf.</p>
+                <p id="bankIn" class="text-lg font-bold text-emerald-800">$0</p>
+              </div>
+              <div class="bg-white p-3 rounded border border-slate-200">
+                <p class="text-xs font-bold text-slate-600">Egresos Transf.</p>
+                <p id="bankOut" class="text-lg font-bold text-rose-800">$0</p>
+              </div>
+            </div>
+            <div class="pt-2 border-t border-slate-300 flex justify-between items-center">
+              <span class="text-base font-bold text-navy">Saldo en Banco / Billetera:</span>
+              <span id="bankBalance" class="text-2xl sm:text-3xl font-extrabold text-navy">$0</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Rentabilidad Total General -->
+      <div class="bg-navy text-white rounded-lg p-5 shadow-sm">
+        <h2 class="text-xl font-bold mb-4 pb-2 border-b border-navy-light">Rentabilidad Total Combinada</h2>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div class="bg-navy-light/60 rounded-lg p-4 border border-slate-400/40">
+            <p class="text-sm font-semibold text-slate-200">Ingresos Totales</p>
+            <p id="totalIn" class="text-2xl sm:text-3xl font-extrabold text-emerald-300 mt-1">$0</p>
+          </div>
+          <div class="bg-navy-light/60 rounded-lg p-4 border border-slate-400/40">
+            <p class="text-sm font-semibold text-slate-200">Egresos Totales</p>
+            <p id="totalOut" class="text-2xl sm:text-3xl font-extrabold text-rose-300 mt-1">$0</p>
+          </div>
+          <div class="bg-white text-navy rounded-lg p-4 border-2 border-white">
+            <p class="text-sm font-bold text-slate-600">Ganancia Neta Total</p>
+            <p id="totalNet" class="text-2xl sm:text-3xl font-extrabold text-navy mt-1">$0</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Rentabilidad Separada por Negocio -->
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <!-- Alquileres -->
+        <div class="bg-white border border-slate-300 rounded-lg p-5 shadow-sm space-y-3">
+          <div class="flex justify-between items-center pb-2 border-b border-slate-200">
+            <h3 class="text-lg font-extrabold text-navy">Alquileres (Departamento)</h3>
+            <span class="px-3 py-1 rounded bg-slate-100 text-xs sm:text-sm font-bold text-graphite">
+              Estadías: <span id="rentalStaysCount">0</span>
+            </span>
+          </div>
+          <div class="space-y-2 text-base">
+            <div class="flex justify-between">
+              <span class="font-medium text-slate-600">Ingresos:</span>
+              <span id="rentalIn" class="font-bold text-emerald-800">$0</span>
+            </div>
+            <div class="flex justify-between">
+              <span class="font-medium text-slate-600">Egresos:</span>
+              <span id="rentalOut" class="font-bold text-rose-800">$0</span>
+            </div>
+            <div class="pt-2 border-t border-slate-200 flex justify-between items-center">
+              <span class="font-bold text-navy">Ganancia Neta Dpto:</span>
+              <span id="rentalNet" class="text-xl font-extrabold text-navy">$0</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Lavadero -->
+        <div class="bg-white border border-slate-300 rounded-lg p-5 shadow-sm space-y-3">
+          <div class="flex flex-wrap justify-between items-center gap-2 pb-2 border-b border-slate-200">
+            <h3 class="text-lg font-extrabold text-navy">Lavadero de Colectivos</h3>
+            <div class="flex flex-wrap gap-1.5 text-xs font-bold">
+              <span class="px-2.5 py-1 rounded bg-slate-100 text-graphite">Total: <span id="washCount">0</span></span>
+              <span class="px-2.5 py-1 rounded bg-slate-100 text-navy">1 Piso: <span id="wash1PCount">0</span></span>
+              <span class="px-2.5 py-1 rounded bg-slate-100 text-navy">2 Pisos: <span id="wash2PCount">0</span></span>
+            </div>
+          </div>
+          <div class="space-y-2 text-base">
+            <div class="flex justify-between">
+              <span class="font-medium text-slate-600">Ingresos:</span>
+              <span id="washIn" class="font-bold text-emerald-800">$0</span>
+            </div>
+            <div class="flex justify-between">
+              <span class="font-medium text-slate-600">Egresos:</span>
+              <span id="washOut" class="font-bold text-rose-800">$0</span>
+            </div>
+            <div class="pt-2 border-t border-slate-200 flex justify-between items-center">
+              <span class="font-bold text-navy">Ganancia Neta Lavadero:</span>
+              <span id="washNet" class="text-xl font-extrabold text-navy">$0</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Detalle de Movimientos del Período Seleccionado -->
+      <div class="bg-white border border-slate-300 rounded-lg p-5 shadow-sm">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4 pb-3 border-b border-slate-200">
+          <div>
+            <h2 class="text-xl font-bold text-navy">Detalle de Movimientos</h2>
+            <p class="text-sm text-slate-600">Mostrando registros de: <span id="detailPeriodLabel" class="font-bold text-navy">Este Mes</span></p>
+          </div>
+          <div class="inline-flex rounded-lg border border-slate-300 overflow-hidden self-start sm:self-auto">
+            <button type="button" id="filterType-todos" onclick="setSummaryTypeFilter('todos')" class="px-3.5 py-2 text-sm font-bold cursor-pointer">Todos</button>
+            <button type="button" id="filterType-egreso" onclick="setSummaryTypeFilter('egreso')" class="px-3.5 py-2 text-sm font-bold cursor-pointer border-l border-slate-300">Solo Egresos</button>
+            <button type="button" id="filterType-ingreso" onclick="setSummaryTypeFilter('ingreso')" class="px-3.5 py-2 text-sm font-bold cursor-pointer border-l border-slate-300">Solo Ingresos</button>
+          </div>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="bg-slate-100 border-b-2 border-slate-300 text-graphite text-sm">
+                <th class="py-3 px-3 font-bold">Fecha y Hora</th>
+                <th class="py-3 px-3 font-bold">Negocio</th>
+                <th class="py-3 px-3 font-bold">Tipo</th>
+                <th class="py-3 px-3 font-bold">Concepto / Detalle</th>
+                <th class="py-3 px-3 font-bold">Medio</th>
+                <th class="py-3 px-3 font-bold text-right">Monto</th>
+              </tr>
+            </thead>
+            <tbody id="summaryTransactionsBody" class="divide-y divide-slate-200 text-sm sm:text-base">
+              <!-- Filas dinámicas -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Copia de Seguridad y Administración de Datos -->
+      <div class="bg-white border border-slate-300 rounded-lg p-5 shadow-sm flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+        <div>
+          <h3 class="text-lg font-bold text-navy">Copia de Seguridad y Respaldo</h3>
+          <p class="text-sm text-slate-600">Guarde un archivo de respaldo en su equipo o restaure una copia anterior (útil incluso sin internet).</p>
+        </div>
+        <div class="flex flex-wrap gap-3">
+          <button type="button" onclick="exportBackupJSON()"
+            class="py-2.5 px-4 bg-navy hover:bg-navy-dark text-white text-sm font-bold rounded-lg cursor-pointer">
+            Guardar Copia de Seguridad
+          </button>
+          <button type="button" onclick="triggerImportBackup()"
+            class="py-2.5 px-4 border-2 border-navy text-navy hover:bg-slate-100 text-sm font-bold rounded-lg cursor-pointer">
+            Restaurar Copia
+          </button>
+          <input type="file" id="importBackupInput" accept=".json,application/json" class="hidden" onchange="handleImportBackupFile(event)" />
+          <button type="button" onclick="confirmResetData()"
+            class="py-2.5 px-4 text-sm font-semibold text-slate-600 hover:text-rose-900 border border-slate-300 hover:border-rose-400 rounded-lg bg-white cursor-pointer">
+            Limpiar / Reiniciar
+          </button>
+        </div>
+      </div>
+
+    </section>
+  </main>
+
+  <!-- =====================================================================
+       MODAL 1: CHECK-IN (HABITACIÓN LIBRE)
+       ===================================================================== -->
+  <div id="modalCheckIn" class="hidden fixed inset-0 z-40 bg-black/60 flex items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-white border-2 border-navy rounded-lg w-full max-w-2xl shadow-xl my-8">
+      <div class="bg-navy text-white px-5 py-4 rounded-t-md flex justify-between items-center">
+        <h3 id="checkInTitle" class="text-lg sm:text-xl font-bold">Registrar Huésped</h3>
+        <button onclick="closeModal('modalCheckIn')" class="text-white font-bold text-2xl leading-none px-2 cursor-pointer">&times;</button>
+      </div>
+      <form id="formCheckIn" onsubmit="handleCheckIn(event)" class="p-5 space-y-4">
+        <input type="hidden" id="checkInRoomId" />
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div class="sm:col-span-2">
+            <label class="block text-sm font-bold text-graphite mb-1">Nombre y Apellido del Huésped *</label>
+            <input type="text" id="guestName" required placeholder="Ej: Carlos Alberto Gómez"
+              class="w-full p-3 border-2 border-slate-300 rounded-lg focus:border-navy outline-none" />
+          </div>
+          <div>
+            <label class="block text-sm font-bold text-graphite mb-1">DNI *</label>
+            <input type="text" id="guestDni" required placeholder="Ej: 28.456.789"
+              class="w-full p-3 border-2 border-slate-300 rounded-lg focus:border-navy outline-none" />
+          </div>
+          <div>
+            <label class="block text-sm font-bold text-graphite mb-1">Teléfono</label>
+            <input type="text" id="guestPhone" placeholder="Ej: 381 555-1234"
+              class="w-full p-3 border-2 border-slate-300 rounded-lg focus:border-navy outline-none" />
+          </div>
+          <div>
+            <label class="block text-sm font-bold text-graphite mb-1">Cantidad de Personas *</label>
+            <input type="number" id="guestCount" min="1" max="6" value="1" required
+              class="w-full p-3 border-2 border-slate-300 rounded-lg focus:border-navy outline-none" />
+          </div>
+          <div>
+            <label class="block text-sm font-bold text-graphite mb-1">Medio de Pago (Seña/Total)</label>
+            <select id="guestPaymentMethod" class="w-full p-3 border-2 border-slate-300 rounded-lg bg-white focus:border-navy outline-none">
+              <option value="Efectivo">Efectivo</option>
+              <option value="Transferencia">Transferencia</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-sm font-bold text-graphite mb-1">Fecha y Hora de Entrada *</label>
+            <input type="datetime-local" id="guestCheckInDate" required
+              class="w-full p-3 border-2 border-slate-300 rounded-lg focus:border-navy outline-none" />
+          </div>
+          <div>
+            <label class="block text-sm font-bold text-graphite mb-1">Fecha y Hora de Salida *</label>
+            <input type="datetime-local" id="guestCheckOutDate" required
+              class="w-full p-3 border-2 border-slate-300 rounded-lg focus:border-navy outline-none" />
+          </div>
+          <div>
+            <label class="block text-sm font-bold text-graphite mb-1">Monto Total de la Estadía ($) *</label>
+            <input type="number" id="guestTotal" min="0" step="1" required oninput="updateCheckInBalance()" placeholder="Ej: 40000"
+              class="w-full p-3 border-2 border-slate-300 rounded-lg focus:border-navy outline-none" />
+          </div>
+          <div>
+            <label class="block text-sm font-bold text-graphite mb-1">Seña / Pagado Ahora ($) *</label>
+            <input type="number" id="guestPaid" min="0" step="1" value="0" required oninput="updateCheckInBalance()"
+              class="w-full p-3 border-2 border-slate-300 rounded-lg focus:border-navy outline-none" />
+          </div>
+        </div>
+
+        <!-- Cálculo automático de saldo -->
+        <div class="bg-slate-100 border-2 border-slate-300 rounded-lg p-4 flex justify-between items-center">
+          <span class="text-base font-bold text-graphite">Saldo Pendiente a Cobrar:</span>
+          <span id="guestBalancePreview" class="text-2xl font-extrabold text-navy">$0</span>
+        </div>
+
+        <div class="flex flex-col sm:flex-row justify-end gap-3 pt-2">
+          <button type="button" onclick="closeModal('modalCheckIn')" class="py-3 px-6 border-2 border-slate-400 text-graphite font-bold rounded-lg cursor-pointer">
+            Cancelar
+          </button>
+          <button type="submit" class="py-3 px-6 bg-navy hover:bg-navy-dark text-white font-bold rounded-lg cursor-pointer">
+            Confirmar Ingreso
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- =====================================================================
+       MODAL 2: GESTIÓN DE HABITACIÓN OCUPADA
+       ===================================================================== -->
+  <div id="modalOccupied" class="hidden fixed inset-0 z-40 bg-black/60 flex items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-white border-2 border-navy rounded-lg w-full max-w-xl shadow-xl my-8">
+      <div class="bg-rose-900 text-white px-5 py-4 rounded-t-md flex justify-between items-center">
+        <h3 id="occTitle" class="text-lg sm:text-xl font-bold">Habitación Ocupada</h3>
+        <button onclick="closeModal('modalOccupied')" class="text-white font-bold text-2xl leading-none px-2 cursor-pointer">&times;</button>
+      </div>
+      <div class="p-5 space-y-4">
+        <input type="hidden" id="occRoomId" />
+
+        <!-- Datos del huésped -->
+        <div class="bg-slate-50 border border-slate-300 rounded-lg p-4 space-y-2 text-base">
+          <p><span class="font-bold text-graphite">Huésped:</span> <span id="occName" class="font-semibold"></span></p>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <p><span class="font-bold text-graphite">DNI:</span> <span id="occDni"></span></p>
+            <p><span class="font-bold text-graphite">Teléfono:</span> <span id="occPhone"></span></p>
+            <p><span class="font-bold text-graphite">Personas:</span> <span id="occCount"></span></p>
+            <p><span class="font-bold text-graphite">Entrada:</span> <span id="occIn"></span></p>
+            <p class="sm:col-span-2"><span class="font-bold text-graphite">Salida prevista:</span> <span id="occOut" class="font-semibold"></span></p>
+          </div>
+          <div class="pt-2 mt-2 border-t border-slate-300 grid grid-cols-3 gap-2 text-center">
+            <div class="bg-white p-2 rounded border border-slate-200">
+              <p class="text-xs font-bold text-slate-600">Total</p>
+              <p id="occTotal" class="font-bold text-graphite">$0</p>
+            </div>
+            <div class="bg-white p-2 rounded border border-slate-200">
+              <p class="text-xs font-bold text-emerald-800">Pagado</p>
+              <p id="occPaid" class="font-bold text-emerald-800">$0</p>
+            </div>
+            <div class="bg-white p-2 rounded border border-slate-200">
+              <p class="text-xs font-bold text-rose-800">Saldo</p>
+              <p id="occBalance" class="font-extrabold text-rose-800">$0</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bloque para cobrar saldo pendiente si existe -->
+        <div id="occPayBalanceBox" class="hidden bg-amber-50 border-2 border-amber-500 rounded-lg p-4 space-y-3">
+          <p class="font-bold text-amber-950 text-base">Registrar Cobro de Saldo Pendiente</p>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-bold text-graphite mb-1">Monto a cobrar ($)</label>
+              <input type="number" id="occPayAmount" min="1" step="1" class="w-full p-2.5 border-2 border-slate-300 rounded-lg bg-white" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-graphite mb-1">Medio de Pago</label>
+              <select id="occPayMethod" class="w-full p-2.5 border-2 border-slate-300 rounded-lg bg-white">
+                <option value="Efectivo">Efectivo</option>
+                <option value="Transferencia">Transferencia</option>
+              </select>
+            </div>
+          </div>
+          <button type="button" onclick="collectRoomBalance()" class="w-full py-3 bg-emerald-800 hover:bg-emerald-900 text-white font-bold rounded-lg cursor-pointer">
+            Registrar Cobro
+          </button>
+        </div>
+
+        <!-- Acciones de estado -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-200">
+          <button type="button" onclick="setRoomCleaning()" class="py-3 px-4 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-lg cursor-pointer">
+            Finalizar Estadía (Pasar a Limpieza)
+          </button>
+          <button type="button" onclick="cancelRoomStay()" class="py-3 px-4 border-2 border-rose-800 text-rose-900 hover:bg-rose-50 font-bold rounded-lg cursor-pointer">
+            Anular / Corregir
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =====================================================================
+       MODAL 3: HABITACIÓN EN LIMPIEZA
+       ===================================================================== -->
+  <div id="modalCleaning" class="hidden fixed inset-0 z-40 bg-black/60 flex items-center justify-center p-4">
+    <div class="bg-white border-2 border-amber-600 rounded-lg w-full max-w-md shadow-xl">
+      <div class="bg-amber-600 text-white px-5 py-4 rounded-t-md flex justify-between items-center">
+        <h3 id="cleanTitle" class="text-lg font-bold">Habitación en Limpieza</h3>
+        <button onclick="closeModal('modalCleaning')" class="text-white font-bold text-2xl leading-none px-2 cursor-pointer">&times;</button>
+      </div>
+      <div class="p-5 space-y-4">
+        <input type="hidden" id="cleanRoomId" />
+        <p class="text-base text-graphite">¿La habitación ya está limpia y lista para recibir un nuevo huésped?</p>
+        <div class="flex justify-end gap-3">
+          <button type="button" onclick="closeModal('modalCleaning')" class="py-3 px-5 border-2 border-slate-400 text-graphite font-bold rounded-lg cursor-pointer">
+            Cerrar
+          </button>
+          <button type="button" onclick="markRoomFreeFromCleaning()" class="py-3 px-5 bg-emerald-800 hover:bg-emerald-900 text-white font-bold rounded-lg cursor-pointer">
+            Marcar como Libre
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =====================================================================
+       MODAL 4: EDITAR TARIFAS DEL LAVADERO
+       ===================================================================== -->
+  <div id="modalTariffs" class="hidden fixed inset-0 z-40 bg-black/60 flex items-center justify-center p-4">
+    <div class="bg-white border-2 border-navy rounded-lg w-full max-w-lg shadow-xl">
+      <div class="bg-navy text-white px-5 py-4 rounded-t-md flex justify-between items-center">
+        <h3 class="text-lg font-bold">Editar Tarifas del Lavadero</h3>
+        <button onclick="closeModal('modalTariffs')" class="text-white font-bold text-2xl leading-none px-2 cursor-pointer">&times;</button>
+      </div>
+      <form onsubmit="saveTariffs(event)" class="p-5 space-y-4">
+        <div id="tariffsInputsContainer" class="space-y-3">
+          <!-- Inputs generados dinámicamente -->
+        </div>
+        <div class="flex justify-end gap-3 pt-2">
+          <button type="button" onclick="closeModal('modalTariffs')" class="py-3 px-5 border-2 border-slate-400 text-graphite font-bold rounded-lg cursor-pointer">
+            Cancelar
+          </button>
+          <button type="submit" class="py-3 px-6 bg-navy hover:bg-navy-dark text-white font-bold rounded-lg cursor-pointer">
+            Guardar Tarifas
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- =====================================================================
+       MODAL 5: CONFIRMACIÓN DE ELIMINACIÓN (SIN USAR window.confirm)
+       ===================================================================== -->
+  <div id="modalConfirm" class="hidden fixed inset-0 z-50 bg-black/65 flex items-center justify-center p-4">
+    <div class="bg-white border-2 border-rose-900 rounded-lg w-full max-w-md shadow-xl">
+      <div class="bg-rose-900 text-white px-5 py-4 rounded-t-md">
+        <h3 class="text-lg font-bold">Confirmar Acción</h3>
+      </div>
+      <div class="p-5 space-y-5">
+        <p id="confirmMessage" class="text-base font-medium text-graphite">¿Seguro que desea eliminar este registro?</p>
+        <div class="flex justify-end gap-3">
+          <button type="button" onclick="closeModal('modalConfirm')" class="py-3 px-5 border-2 border-slate-400 text-graphite font-bold rounded-lg cursor-pointer">
+            Cancelar
+          </button>
+          <button type="button" id="confirmActionBtn" class="py-3 px-5 bg-rose-900 hover:bg-rose-950 text-white font-bold rounded-lg cursor-pointer">
+            Sí, Eliminar
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =====================================================================
+       MODAL 6: VINCULAR CELULAR Y COMPUTADORA (SINCRONIZACIÓN)
+       ===================================================================== -->
+  <div id="modalSync" class="hidden fixed inset-0 z-50 bg-black/65 flex items-center justify-center p-4">
+    <div class="bg-white border-2 border-navy rounded-lg w-full max-w-lg shadow-xl">
+      <div class="bg-navy text-white px-5 py-4 rounded-t-md flex justify-between items-center">
+        <h3 class="text-lg font-bold">Vincular Celular y Computadora</h3>
+        <button onclick="closeModal('modalSync')" class="text-white font-bold text-2xl leading-none px-2 cursor-pointer">&times;</button>
+      </div>
+      <form onsubmit="saveSyncCode(event)" class="p-5 space-y-4">
+        <p class="text-sm sm:text-base text-graphite">
+          Para que el celular y la computadora muestren siempre los mismos datos, escriba el <strong>mismo Código de Negocio</strong> en ambos equipos.
+        </p>
+        <div class="bg-slate-50 border border-slate-300 rounded-lg p-3 text-sm text-slate-700 space-y-1">
+          <p><strong>Sin Wi-Fi:</strong> Puede seguir cargando habitaciones, colectivos y gastos con normalidad.</p>
+          <p><strong>Con Wi-Fi:</strong> Apenas vuelve la señal, todo se actualiza automáticamente entre ambos equipos.</p>
+        </div>
+        <div>
+          <label class="block text-sm font-bold text-graphite mb-1">Código de Negocio Compartido</label>
+          <input type="text" id="syncCodeInput" required placeholder="Ej: negocio-papa-2027"
+            class="w-full p-3 border-2 border-slate-300 rounded-lg focus:border-navy outline-none font-bold text-navy" />
+          <p class="text-xs text-slate-500 mt-1">Use letras y números sin espacios (ej: <em>principal</em> o <em>alquileres2027</em>).</p>
+        </div>
+        <div class="bg-slate-100 border border-slate-200 rounded-lg p-3 text-xs text-slate-600 break-all">
+          <span class="font-bold">ID de este dispositivo:</span> <span id="deviceUserIdDisplay">Conectando...</span>
+        </div>
+        <div class="flex justify-end gap-3 pt-2">
+          <button type="button" onclick="closeModal('modalSync')" class="py-3 px-5 border-2 border-slate-400 text-graphite font-bold rounded-lg cursor-pointer">
+            Cerrar
+          </button>
+          <button type="submit" class="py-3 px-6 bg-navy hover:bg-navy-dark text-white font-bold rounded-lg cursor-pointer">
+            Conectar y Sincronizar
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- =====================================================================
+       LÓGICA JAVASCRIPT DE LA APLICACIÓN (HÍBRIDO OFFLINE + NUBE)
+       ===================================================================== -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, setDoc, onSnapshot, enableIndexedDbPersistence } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+
+    // OPCIONAL (para sincronización automática en la nube desde GitHub Pages):
+    // Si más adelante creás tu proyecto gratuito, pegá aquí tu objeto de configuración.
+    const MANUAL_FIREBASE_CONFIG = null;
+
+    // -------------------------------------------------------------------
+    // BASE DE DATOS LOCAL INTERNA (IndexedDB) — PERSISTENCIA 100% OFFLINE
+    // -------------------------------------------------------------------
+    const LOCAL_DB_NAME = 'GestionIntegralDB_2027';
+    const LOCAL_STORE_NAME = 'estado_app';
+
+    function openLocalDB() {
+      return new Promise((resolve, reject) => {
+        if (!window.indexedDB) {
+          resolve(null);
+          return;
+        }
+        const req = indexedDB.open(LOCAL_DB_NAME, 1);
+        req.onupgradeneeded = (e) => {
+          const idb = e.target.result;
+          if (!idb.objectStoreNames.contains(LOCAL_STORE_NAME)) {
+            idb.createObjectStore(LOCAL_STORE_NAME);
+          }
+        };
+        req.onsuccess = (e) => resolve(e.target.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function loadFromLocalDB(key) {
+      try {
+        const idb = await openLocalDB();
+        if (!idb) return null;
+        return await new Promise((resolve) => {
+          const tx = idb.transaction(LOCAL_STORE_NAME, 'readonly');
+          const store = tx.objectStore(LOCAL_STORE_NAME);
+          const req = store.get(key);
+          req.onsuccess = () => resolve(req.result || null);
+          req.onerror = () => resolve(null);
+        });
+      } catch (err) {
+        console.warn('No se pudo leer la memoria interna:', err);
+        return null;
+      }
+    }
+
+    async function saveToLocalDB(key, value) {
+      try {
+        const idb = await openLocalDB();
+        if (!idb) return;
+        await new Promise((resolve) => {
+          const tx = idb.transaction(LOCAL_STORE_NAME, 'readwrite');
+          const store = tx.objectStore(LOCAL_STORE_NAME);
+          store.put(value, key);
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => resolve();
+        });
+      } catch (err) {
+        console.warn('No se pudo guardar en la memoria interna:', err);
+      }
+    }
+
+    // Variables de sincronización
+    let db = null;
+    let auth = null;
+    let currentUser = null;
+    let unsubscribeSnapshot = null;
+    let currentSyncCode = 'principal';
+    let lastUpdatedAt = 0;
+
+    // Estado global de la aplicación
+    let appState = null;
+    let activeTab = 'alquileres';
+    let selectedWashServiceId = null;
+    let selectedWashPayment = 'Efectivo';
+    let summaryPeriod = 'mes'; // 'hoy' | 'semana' | 'mes' | 'mes_especifico' | 'todo' | 'fecha'
+    let summarySpecificDate = getTodayISO();
+    let summarySpecificMonth = getCurrentMonthISO();
+    let summaryTypeFilter = 'todos'; // 'todos' | 'egreso' | 'ingreso'
+    let pendingConfirmCallback = null;
+
+    // -------------------------------------------------------------------
+    // UTILIDADES DE FECHA, MONEDA Y UI
+    // -------------------------------------------------------------------
+    function getTodayISO() {
+      const now = new Date();
+      const y = now.getFullYear();
+      const m = String(now.getMonth() + 1).padStart(2, '0');
+      const d = String(now.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+
+    function getCurrentMonthISO() {
+      const now = new Date();
+      const y = now.getFullYear();
+      const m = String(now.getMonth() + 1).padStart(2, '0');
+      return `${y}-${m}`;
+    }
+
+    function toDateTimeLocalValue(dateObj) {
+      const y = dateObj.getFullYear();
+      const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+      const d = String(dateObj.getDate()).padStart(2, '0');
+      const hh = String(dateObj.getHours()).padStart(2, '0');
+      const mm = String(dateObj.getMinutes()).padStart(2, '0');
+      return `${y}-${m}-${d}T${hh}:${mm}`;
+    }
+
+    function formatMoney(amount) {
+      const num = Number(amount) || 0;
+      const sign = num < 0 ? '-' : '';
+      return sign + '$' + Math.abs(num).toLocaleString('es-AR', {
+        minimumFractionDigits: 0,
+        maximumFractionDigits: 0
+      });
+    }
+
+    function formatDateTimeDisplay(isoString) {
+      if (!isoString) return '-';
+      const d = new Date(isoString);
+      if (isNaN(d.getTime())) return isoString;
+      const day = String(d.getDate()).padStart(2, '0');
+      const month = String(d.getMonth() + 1).padStart(2, '0');
+      const year = d.getFullYear();
+      const hh = String(d.getHours()).padStart(2, '0');
+      const mm = String(d.getMinutes()).padStart(2, '0');
+      return `${day}/${month}/${year} ${hh}:${mm}`;
+    }
+
+    function formatDateInputDisplay(yyyyMmDd) {
+      if (!yyyyMmDd) return '';
+      const parts = yyyyMmDd.split('-');
+      if (parts.length !== 3) return yyyyMmDd;
+      return `${parts[2]}/${parts[1]}/${parts[0]}`;
+    }
+
+    function formatMonthInputDisplay(yyyyMm) {
+      if (!yyyyMm) return '';
+      const parts = yyyyMm.split('-');
+      if (parts.length !== 2) return yyyyMm;
+      const months = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+      const mIndex = Number(parts[1]) - 1;
+      return `${months[mIndex] || parts[1]} ${parts[0]}`;
+    }
+
+    function generateId(prefix = 'id') {
+      return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    }
+
+    let toastTimer = null;
+    function showToast(message) {
+      const toast = document.getElementById('toast');
+      const toastMsg = document.getElementById('toastMessage');
+      if (!toast || !toastMsg) return;
+      toastMsg.textContent = message;
+      toast.classList.remove('hidden');
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.classList.add('hidden');
+      }, 3200);
+    }
+
+    function updateSyncBadge(mode, text) {
+      const dot = document.getElementById('syncStatusDot');
+      const label = document.getElementById('syncStatusText');
+      if (!dot || !label) return;
+      label.textContent = text;
+      if (mode === 'online') {
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400 inline-block';
+      } else if (mode === 'offline') {
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400 inline-block';
+      } else {
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-slate-300 inline-block';
+      }
+    }
+
+    function openModal(id) {
+      const el = document.getElementById(id);
+      if (el) el.classList.remove('hidden');
+    }
+
+    function closeModal(id) {
+      const el = document.getElementById(id);
+      if (el) el.classList.add('hidden');
+    }
+
+    function openConfirmModal(message, confirmBtnText, callback) {
+      document.getElementById('confirmMessage').textContent = message;
+      const btn = document.getElementById('confirmActionBtn');
+      btn.textContent = confirmBtnText || 'Sí, Confirmar';
+      pendingConfirmCallback = callback;
+      btn.onclick = () => {
+        closeModal('modalConfirm');
+        if (typeof pendingConfirmCallback === 'function') {
+          pendingConfirmCallback();
+        }
+        pendingConfirmCallback = null;
+      };
+      openModal('modalConfirm');
+    }
+
+    // -------------------------------------------------------------------
+    // ESTADO INICIAL Y SINCRONIZACIÓN HÍBRIDA (OFFLINE + NUBE)
+    // -------------------------------------------------------------------
+    function createInitialState(withDemoData = true) {
+      const now = new Date();
+      const tomorrow = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+      tomorrow.setHours(10, 0, 0, 0);
+
+      const rooms = [
+        { id: 'pb1', name: 'Planta Baja — Habitación 1', beds: '2 camas', status: 'libre', guest: null },
+        { id: 'pb2', name: 'Planta Baja — Habitación 2', beds: '2 camas', status: 'libre', guest: null },
+        { id: 'pa1', name: 'Planta Alta — Habitación 3', beds: '2 camas', status: 'libre', guest: null },
+        { id: 'pa2', name: 'Planta Alta — Habitación 4', beds: '2 camas', status: 'libre', guest: null }
+      ];
+
+      const washServices = [
+        { id: 'colectivo_1p', name: 'Colectivo 1 Piso', price: 35000 },
+        { id: 'colectivo_2p', name: 'Colectivo 2 Pisos', price: 50000 }
+      ];
+
+      const transactions = [];
+
+      if (withDemoData) {
+        rooms[0].status = 'ocupada';
+        rooms[0].guest = {
+          name: 'Roberto Méndez',
+          dni: '24.812.390',
+          phone: '381 412-9080',
+          count: 2,
+          checkIn: toDateTimeLocalValue(now),
+          checkOut: toDateTimeLocalValue(tomorrow),
+          total: 40000,
+          paid: 20000
+        };
+
+        transactions.push(
+          {
+            id: generateId('tx'),
+            date: now.toISOString(),
+            business: 'alquileres',
+            type: 'ingreso',
+            category: 'Estadía (Seña)',
+            description: 'Planta Baja — Habitación 1 · Roberto Méndez (Seña)',
+            paymentMethod: 'Efectivo',
+            amount: 20000,
+            isStayStart: true
+          },
+          {
+            id: generateId('tx'),
+            date: now.toISOString(),
+            business: 'lavadero',
+            type: 'ingreso',
+            category: 'Colectivo 2 Pisos',
+            description: 'Colectivo 2 Pisos · Interno 402',
+            paymentMethod: 'Transferencia',
+            amount: 50000,
+            serviceId: 'colectivo_2p'
+          },
+          {
+            id: generateId('tx'),
+            date: now.toISOString(),
+            business: 'lavadero',
+            type: 'egreso',
+            category: 'Insumos de lavado',
+            description: 'Insumos de lavado — Bidón de shampoo',
+            paymentMethod: 'Efectivo',
+            amount: 12000
+          }
+        );
+      }
+
+      return { rooms, washServices, transactions };
+    }
+
+    function sanitizeSyncCode(raw) {
+      const cleaned = String(raw || 'principal').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '');
+      return cleaned || 'principal';
+    }
+
+    function getSharedDocRef() {
+      // Ruta pública compartida por código de negocio para vincular celular y PC
+      return doc(db, 'artifacts', appId, 'public', 'data', 'negocio_datos', currentSyncCode);
+    }
+
+    async function initCloudSync() {
+      // Revisar si hay código en la URL (?codigo=...)
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const urlCode = params.get('codigo');
+        if (urlCode) currentSyncCode = sanitizeSyncCode(urlCode);
+      } catch (e) {
+        // Ignorar si no está disponible
+      }
+
+      // 1. Cargar primero desde la memoria interna del dispositivo (funciona sin Wi-Fi y en GitHub Pages)
+      const savedLocal = await loadFromLocalDB(`datos_${currentSyncCode}`);
+      if (savedLocal && savedLocal.state && Array.isArray(savedLocal.state.rooms)) {
+        appState = savedLocal.state;
+        lastUpdatedAt = Number(savedLocal.updatedAt) || 0;
+      } else {
+        appState = createInitialState(true);
+      }
+
+      selectedWashServiceId = appState.washServices.length > 0 ? appState.washServices[0].id : null;
+      renderAll();
+
+      // 2. Verificar si hay configuración de nube disponible
+      let firebaseConfig = MANUAL_FIREBASE_CONFIG;
+      if (!firebaseConfig && typeof __firebase_config !== 'undefined') {
+        try {
+          firebaseConfig = JSON.parse(__firebase_config);
+        } catch (e) {
+          firebaseConfig = null;
+        }
+      }
+
+      if (!firebaseConfig) {
+        updateSyncBadge('online', 'Guardado en este equipo (Offline listo)');
+        document.getElementById('deviceUserIdDisplay').textContent = 'Modo local en este dispositivo (use Copia de Seguridad para pasar a otro equipo)';
+        return;
+      }
+
+      try {
+        const app = initializeApp(firebaseConfig);
+        auth = getAuth(app);
+        db = getFirestore(app);
+
+        // Habilitar caché offline nativa (IndexedDB) para trabajar sin Wi-Fi
+        try {
+          await enableIndexedDbPersistence(db);
+        } catch (persistErr) {
+          // Puede ocurrir si hay varias pestañas abiertas; continúa funcionando normalmente
+          console.warn('Persistencia offline limitada:', persistErr.code);
+        }
+
+        // Autenticación obligatoria antes de consultar o guardar
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          await signInWithCustomToken(auth, __initial_auth_token);
+        } else {
+          await signInAnonymously(auth);
+        }
+
+        currentUser = auth.currentUser;
+        if (!currentUser) {
+          updateSyncBadge('offline', 'Sin sesión activa');
+          return;
+        }
+
+        document.getElementById('deviceUserIdDisplay').textContent = currentUser.uid;
+        subscribeToSharedData();
+      } catch (err) {
+        console.error('Error iniciando sincronización:', err);
+        updateSyncBadge('offline', 'Sin conexión (Modo local)');
+      }
+    }
+
+    function subscribeToSharedData() {
+      if (!db || !currentUser) return;
+      if (typeof unsubscribeSnapshot === 'function') {
+        unsubscribeSnapshot();
+      }
+
+      const docRef = getSharedDocRef();
+      unsubscribeSnapshot = onSnapshot(
+        docRef,
+        { includeMetadataChanges: true },
+        (snapshot) => {
+          const isFromCache = snapshot.metadata.fromCache;
+          const hasPending = snapshot.metadata.hasPendingWrites;
+
+          if (!navigator.onLine || isFromCache) {
+            updateSyncBadge('offline', hasPending
+              ? `Sin Wi-Fi · Pendiente de subir (${currentSyncCode})`
+              : `Sin Wi-Fi · Guardado local (${currentSyncCode})`
+            );
+          } else {
+            updateSyncBadge('online', `Sincronizado (${currentSyncCode})`);
+          }
+
+          if (snapshot.exists()) {
+            const data = snapshot.data();
+            if (data && data.payload) {
+              try {
+                const parsed = JSON.parse(data.payload);
+                if (parsed && Array.isArray(parsed.rooms) && Array.isArray(parsed.washServices) && Array.isArray(parsed.transactions)) {
+                  const remoteTime = Number(data.updatedAt) || 0;
+                  if (remoteTime >= lastUpdatedAt) {
+                    lastUpdatedAt = remoteTime;
+                    appState = parsed;
+                    saveToLocalDB(`datos_${currentSyncCode}`, { state: appState, updatedAt: lastUpdatedAt });
+                    if (!selectedWashServiceId && appState.washServices.length > 0) {
+                      selectedWashServiceId = appState.washServices[0].id;
+                    }
+                    renderAll();
+                  }
+                }
+              } catch (parseErr) {
+                console.error('Error al leer datos sincronizados:', parseErr);
+              }
+            }
+          } else {
+            // Primer uso de este código: guardar estado inicial
+            saveState();
+          }
+        },
+        (error) => {
+          console.error('Error en sincronización en tiempo real:', error);
+          updateSyncBadge('offline', 'Sin conexión · Guardado local');
+        }
+      );
+    }
+
+    async function saveState() {
+      lastUpdatedAt = Date.now();
+
+      // Guardar siempre primero en la memoria interna del celular/PC
+      await saveToLocalDB(`datos_${currentSyncCode}`, {
+        state: appState,
+        updatedAt: lastUpdatedAt
+      });
+
+      if (!db || !currentUser) {
+        updateSyncBadge('online', 'Guardado en este equipo (Offline listo)');
+        return;
+      }
+
+      try {
+        if (!navigator.onLine) {
+          updateSyncBadge('offline', `Sin Wi-Fi · Pendiente de subir (${currentSyncCode})`);
+        }
+        const docRef = getSharedDocRef();
+        await setDoc(docRef, {
+          payload: JSON.stringify(appState),
+          updatedAt: lastUpdatedAt,
+          updatedBy: currentUser.uid
+        });
+      } catch (err) {
+        console.error('Error al guardar en la nube:', err);
+        updateSyncBadge('offline', 'Guardado local (pendiente de subir)');
+      }
+    }
+
+    function openSyncModal() {
+      document.getElementById('syncCodeInput').value = currentSyncCode;
+      openModal('modalSync');
+    }
+
+    function saveSyncCode(event) {
+      event.preventDefault();
+      const inputVal = document.getElementById('syncCodeInput').value;
+      const newCode = sanitizeSyncCode(inputVal);
+      currentSyncCode = newCode;
+      lastUpdatedAt = 0;
+
+      // Actualizar el parámetro en la URL sin recargar para facilitar guardarlo en favoritos
+      try {
+        const url = new URL(window.location.href);
+        url.searchParams.set('codigo', currentSyncCode);
+        window.history.replaceState({}, '', url);
+      } catch (e) {
+        // Ignorar si el entorno restringe history.replaceState
+      }
+
+      closeModal('modalSync');
+      if (db && currentUser) {
+        updateSyncBadge('offline', 'Conectando código...');
+        subscribeToSharedData();
+        showToast(`Vinculado al código "${currentSyncCode}".`);
+      } else {
+        showToast(`Código "${currentSyncCode}" guardado.`);
+      }
+    }
+
+    // -------------------------------------------------------------------
+    // COPIA DE SEGURIDAD MANUAL (EXPORTAR / IMPORTAR JSON)
+    // -------------------------------------------------------------------
+    function exportBackupJSON() {
+      try {
+        const backupObj = {
+          version: 2,
+          exportedAt: new Date().toISOString(),
+          syncCode: currentSyncCode,
+          data: appState
+        };
+        const blob = new Blob([JSON.stringify(backupObj, null, 2)], { type: 'application/json;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `Respaldo_Gestion_${getTodayISO()}.json`;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
+        showToast('Copia de seguridad descargada.');
+      } catch (err) {
+        console.error('Error al exportar respaldo:', err);
+        showToast('No se pudo generar la copia de seguridad.');
+      }
+    }
+
+    function triggerImportBackup() {
+      const input = document.getElementById('importBackupInput');
+      if (input) {
+        input.value = '';
+        input.click();
+      }
+    }
+
+    function handleImportBackupFile(event) {
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const parsed = JSON.parse(e.target.result);
+          const importedState = parsed.data ? parsed.data : parsed;
+
+          if (!importedState || !Array.isArray(importedState.rooms) || !Array.isArray(importedState.washServices) || !Array.isArray(importedState.transactions)) {
+            showToast('El archivo seleccionado no es una copia de seguridad válida.');
+            return;
+          }
+
+          openConfirmModal(
+            `¿Seguro que desea restaurar esta copia de seguridad? Reemplazará los datos actuales con ${importedState.transactions.length} movimientos guardados.`,
+            'Sí, Restaurar Copia',
+            () => {
+              appState = importedState;
+              if (appState.washServices.length > 0) {
+                selectedWashServiceId = appState.washServices[0].id;
+              }
+              saveState();
+              renderAll();
+              showToast('Copia de seguridad restaurada correctamente.');
+            }
+          );
+        } catch (err) {
+          console.error('Error al leer respaldo:', err);
+          showToast('No se pudo leer el archivo de respaldo.');
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    function confirmResetData() {
+      openConfirmModal(
+        '¿Seguro que desea borrar todos los movimientos y dejar las 4 habitaciones libres? Las tarifas del lavadero se mantendrán.',
+        'Sí, Reiniciar Todo',
+        () => {
+          const currentServices = appState.washServices;
+          appState = createInitialState(false);
+          appState.washServices = currentServices;
+          saveState();
+          renderAll();
+          showToast('Datos reiniciados correctamente.');
+        }
+      );
+    }
+
+    // -------------------------------------------------------------------
+    // NAVEGACIÓN ENTRE PESTAÑAS
+    // -------------------------------------------------------------------
+    function switchTab(tabName) {
+      activeTab = tabName;
+      const tabs = ['alquileres', 'lavadero', 'resumen'];
+      tabs.forEach(t => {
+        const view = document.getElementById(`view-${t}`);
+        const btn = document.getElementById(`tab-${t}`);
+        if (t === tabName) {
+          view.classList.remove('hidden');
+          btn.className = 'tab-btn py-3 px-2 sm:px-4 rounded-lg text-sm sm:text-lg font-bold border-2 text-center cursor-pointer bg-navy text-white border-navy';
+        } else {
+          view.classList.add('hidden');
+          btn.className = 'tab-btn py-3 px-2 sm:px-4 rounded-lg text-sm sm:text-lg font-bold border-2 text-center cursor-pointer bg-slate-100 text-navy border-slate-300 hover:bg-slate-200';
+        }
+      });
+      renderAll();
+    }
+
+    function renderAll() {
+      if (!appState) return;
+      renderRooms();
+      renderRentalTransactions();
+      renderWashServices();
+      renderWashPaymentButtons();
+      renderWashTransactions();
+      renderSummary();
+    }
+
+    // -------------------------------------------------------------------
+    // MÓDULO 1: ALQUILERES (DEPARTAMENTO)
+    // -------------------------------------------------------------------
+    function renderRooms() {
+      const grid = document.getElementById('roomsGrid');
+      const alertsBox = document.getElementById('rentalAlertsContainer');
+      const alertsList = document.getElementById('rentalAlertsList');
+      const alerts = [];
+      const todayISO = getTodayISO();
+
+      grid.innerHTML = appState.rooms.map(room => {
+        let cardClasses = 'border-2 rounded-lg p-5 cursor-pointer flex flex-col justify-between gap-3 ';
+        let badgeHtml = '';
+        let bodyHtml = '';
+
+        const isCheckoutToday = room.status === 'ocupada' && room.guest && room.guest.checkOut && room.guest.checkOut.startsWith(todayISO);
+
+        if (room.status === 'libre') {
+          cardClasses += 'bg-emerald-50 border-emerald-500 hover:bg-emerald-100';
+          badgeHtml = '<span class="px-3 py-1 rounded-md bg-emerald-700 text-white text-xs sm:text-sm font-bold">LIBRE</span>';
+          bodyHtml = '<p class="text-sm sm:text-base text-emerald-950 font-medium">Lista para registrar ingreso de huésped.</p>';
+        } else if (room.status === 'limpieza') {
+          cardClasses += 'bg-amber-50 border-amber-500 hover:bg-amber-100';
+          badgeHtml = '<span class="px-3 py-1 rounded-md bg-amber-600 text-white text-xs sm:text-sm font-bold">EN LIMPIEZA</span>';
+          bodyHtml = '<p class="text-sm sm:text-base text-amber-950 font-medium">Pendiente de limpieza. Toque para marcar como libre.</p>';
+          alerts.push(`${room.name} está pendiente de limpieza.`);
+        } else if (room.status === 'ocupada' && room.guest) {
+          const balance = Math.max(0, (Number(room.guest.total) || 0) - (Number(room.guest.paid) || 0));
+          if (isCheckoutToday) {
+            cardClasses += 'bg-amber-50 border-amber-600 hover:bg-amber-100';
+            badgeHtml = '<span class="px-3 py-1 rounded-md bg-amber-700 text-white text-xs sm:text-sm font-bold">SALE HOY</span>';
+            const outTime = room.guest.checkOut.split('T')[1] || '';
+            alerts.push(`Hoy deja ${room.name} (${room.guest.name}) a las ${outTime} hs.`);
+          } else {
+            cardClasses += 'bg-rose-50 border-rose-500 hover:bg-rose-100';
+            badgeHtml = '<span class="px-3 py-1 rounded-md bg-rose-800 text-white text-xs sm:text-sm font-bold">OCUPADA</span>';
+          }
+
+          if (balance > 0) {
+            alerts.push(`${room.name} (${room.guest.name}) tiene un saldo pendiente de ${formatMoney(balance)}.`);
+          }
+
+          bodyHtml = `
+            <div class="space-y-1 text-sm sm:text-base text-graphite">
+              <p class="font-bold text-lg text-navy">${room.guest.name}</p>
+              <p><span class="font-semibold">DNI:</span> ${room.guest.dni || '-'} &nbsp;·&nbsp; <span class="font-semibold">Personas:</span> ${room.guest.count}</p>
+              <p><span class="font-semibold">Salida:</span> ${formatDateTimeDisplay(room.guest.checkOut)}</p>
+              <div class="pt-2 flex flex-wrap gap-2">
+                <span class="px-2.5 py-1 rounded bg-white border border-slate-300 text-xs sm:text-sm font-bold">Total: ${formatMoney(room.guest.total)}</span>
+                ${balance > 0
+                  ? `<span class="px-2.5 py-1 rounded bg-rose-100 border border-rose-400 text-rose-900 text-xs sm:text-sm font-extrabold">Saldo: ${formatMoney(balance)}</span>`
+                  : `<span class="px-2.5 py-1 rounded bg-emerald-100 border border-emerald-400 text-emerald-900 text-xs sm:text-sm font-bold">Pagado completo</span>`
+                }
+              </div>
+            </div>
+          `;
+        }
+
+        return `
+          <div onclick="handleRoomClick('${room.id}')" class="${cardClasses}">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <h3 class="text-lg font-extrabold text-navy">${room.name}</h3>
+                <p class="text-xs sm:text-sm font-semibold text-slate-600">${room.beds}</p>
+              </div>
+              ${badgeHtml}
+            </div>
+            ${bodyHtml}
+          </div>
+        `;
+      }).join('');
+
+      if (alerts.length > 0) {
+        alertsList.innerHTML = alerts.map(a => `<li>${a}</li>`).join('');
+        alertsBox.classList.remove('hidden');
+      } else {
+        alertsBox.classList.add('hidden');
+      }
+    }
+
+    function handleRoomClick(roomId) {
+      const room = appState.rooms.find(r => r.id === roomId);
+      if (!room) return;
+
+      if (room.status === 'libre') {
+        document.getElementById('formCheckIn').reset();
+        document.getElementById('checkInRoomId').value = room.id;
+        document.getElementById('checkInTitle').textContent = `Registrar Huésped — ${room.name}`;
+        const now = new Date();
+        const tomorrow = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+        tomorrow.setHours(10, 0, 0, 0);
+        document.getElementById('guestCheckInDate').value = toDateTimeLocalValue(now);
+        document.getElementById('guestCheckOutDate').value = toDateTimeLocalValue(tomorrow);
+        document.getElementById('guestCount').value = 1;
+        document.getElementById('guestPaid').value = 0;
+        updateCheckInBalance();
+        openModal('modalCheckIn');
+      } else if (room.status === 'ocupada' && room.guest) {
+        const g = room.guest;
+        const balance = Math.max(0, (Number(g.total) || 0) - (Number(g.paid) || 0));
+        document.getElementById('occRoomId').value = room.id;
+        document.getElementById('occTitle').textContent = room.name;
+        document.getElementById('occName').textContent = g.name;
+        document.getElementById('occDni').textContent = g.dni || '-';
+        document.getElementById('occPhone').textContent = g.phone || '-';
+        document.getElementById('occCount').textContent = g.count;
+        document.getElementById('occIn').textContent = formatDateTimeDisplay(g.checkIn);
+        document.getElementById('occOut').textContent = formatDateTimeDisplay(g.checkOut);
+        document.getElementById('occTotal').textContent = formatMoney(g.total);
+        document.getElementById('occPaid').textContent = formatMoney(g.paid);
+        document.getElementById('occBalance').textContent = formatMoney(balance);
+
+        const payBox = document.getElementById('occPayBalanceBox');
+        if (balance > 0) {
+          payBox.classList.remove('hidden');
+          document.getElementById('occPayAmount').value = balance;
+        } else {
+          payBox.classList.add('hidden');
+        }
+        openModal('modalOccupied');
+      } else if (room.status === 'limpieza') {
+        document.getElementById('cleanRoomId').value = room.id;
+        document.getElementById('cleanTitle').textContent = `Limpieza — ${room.name}`;
+        openModal('modalCleaning');
+      }
+    }
+
+    function updateCheckInBalance() {
+      const total = Number(document.getElementById('guestTotal').value) || 0;
+      const paid = Number(document.getElementById('guestPaid').value) || 0;
+      const balance = Math.max(0, total - paid);
+      document.getElementById('guestBalancePreview').textContent = formatMoney(balance);
+    }
+
+    function handleCheckIn(event) {
+      event.preventDefault();
+      const roomId = document.getElementById('checkInRoomId').value;
+      const room = appState.rooms.find(r => r.id === roomId);
+      if (!room) return;
+
+      const name = document.getElementById('guestName').value.trim();
+      const dni = document.getElementById('guestDni').value.trim();
+      const phone = document.getElementById('guestPhone').value.trim();
+      const count = Number(document.getElementById('guestCount').value) || 1;
+      const paymentMethod = document.getElementById('guestPaymentMethod').value;
+      const checkIn = document.getElementById('guestCheckInDate').value;
+      const checkOut = document.getElementById('guestCheckOutDate').value;
+      const total = Number(document.getElementById('guestTotal').value) || 0;
+      const paid = Number(document.getElementById('guestPaid').value) || 0;
+
+      room.status = 'ocupada';
+      room.guest = { name, dni, phone, count, checkIn, checkOut, total, paid };
+
+      if (paid > 0) {
+        const label = paid >= total ? 'Pago completo' : 'Seña';
+        appState.transactions.unshift({
+          id: generateId('tx'),
+          date: new Date().toISOString(),
+          business: 'alquileres',
+          type: 'ingreso',
+          category: `Estadía (${label})`,
+          description: `${room.name} · ${name} (${label})`,
+          paymentMethod,
+          amount: paid,
+          isStayStart: true
+        });
+      }
+
+      saveState();
+      closeModal('modalCheckIn');
+      renderAll();
+      showToast(`Ingreso registrado en ${room.name}.`);
+    }
+
+    function collectRoomBalance() {
+      const roomId = document.getElementById('occRoomId').value;
+      const room = appState.rooms.find(r => r.id === roomId);
+      if (!room || !room.guest) return;
+
+      const amount = Number(document.getElementById('occPayAmount').value) || 0;
+      const paymentMethod = document.getElementById('occPayMethod').value;
+      if (amount <= 0) {
+        showToast('Ingrese un monto válido mayor a 0.');
+        return;
+      }
+
+      room.guest.paid = (Number(room.guest.paid) || 0) + amount;
+      appState.transactions.unshift({
+        id: generateId('tx'),
+        date: new Date().toISOString(),
+        business: 'alquileres',
+        type: 'ingreso',
+        category: 'Cobro de Saldo',
+        description: `${room.name} · ${room.guest.name} (Saldo)`,
+        paymentMethod,
+        amount,
+        isStayStart: false
+      });
+
+      saveState();
+      closeModal('modalOccupied');
+      renderAll();
+      showToast(`Cobro de ${formatMoney(amount)} registrado.`);
+    }
+
+    function setRoomCleaning() {
+      const roomId = document.getElementById('occRoomId').value;
+      const room = appState.rooms.find(r => r.id === roomId);
+      if (!room) return;
+
+      room.status = 'limpieza';
+      room.guest = null;
+      saveState();
+      closeModal('modalOccupied');
+      renderAll();
+      showToast(`${room.name} pasada a estado de Limpieza.`);
+    }
+
+    function cancelRoomStay() {
+      const roomId = document.getElementById('occRoomId').value;
+      const room = appState.rooms.find(r => r.id === roomId);
+      if (!room) return;
+
+      closeModal('modalOccupied');
+      openConfirmModal(
+        `¿Seguro que desea anular la ocupación de ${room.name} y dejarla libre? (Los cobros ya registrados pueden eliminarse desde la tabla de movimientos si corresponde).`,
+        'Sí, Liberar Habitación',
+        () => {
+          room.status = 'libre';
+          room.guest = null;
+          saveState();
+          renderAll();
+          showToast(`${room.name} liberada.`);
+        }
+      );
+    }
+
+    function markRoomFreeFromCleaning() {
+      const roomId = document.getElementById('cleanRoomId').value;
+      const room = appState.rooms.find(r => r.id === roomId);
+      if (!room) return;
+
+      room.status = 'libre';
+      room.guest = null;
+      saveState();
+      closeModal('modalCleaning');
+      renderAll();
+      showToast(`${room.name} marcada como Libre.`);
+    }
+
+    function handleRentalExpense(event) {
+      event.preventDefault();
+      const category = document.getElementById('rentalExpCategory').value;
+      const amount = Number(document.getElementById('rentalExpAmount').value) || 0;
+      const paymentMethod = document.getElementById('rentalExpPayment').value;
+      const detail = document.getElementById('rentalExpDetail').value.trim();
+
+      if (amount <= 0) return;
+
+      appState.transactions.unshift({
+        id: generateId('tx'),
+        date: new Date().toISOString(),
+        business: 'alquileres',
+        type: 'egreso',
+        category,
+        description: detail ? `${category} — ${detail}` : category,
+        paymentMethod,
+        amount
+      });
+
+      document.getElementById('formRentalExpense').reset();
+      saveState();
+      renderAll();
+      showToast(`Gasto de ${formatMoney(amount)} registrado en Alquileres.`);
+    }
+
+    function renderRentalTransactions() {
+      const tbody = document.getElementById('rentalTransactionsBody');
+      const list = appState.transactions.filter(tx => tx.business === 'alquileres').slice(0, 30);
+
+      if (list.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="6" class="py-6 text-center text-slate-500 font-medium">No hay movimientos registrados en el departamento.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = list.map(tx => {
+        const isIncome = tx.type === 'ingreso';
+        const badge = isIncome
+          ? '<span class="px-2.5 py-1 rounded bg-emerald-100 text-emerald-900 font-bold text-xs">Ingreso</span>'
+          : '<span class="px-2.5 py-1 rounded bg-rose-100 text-rose-900 font-bold text-xs">Egreso</span>';
+        const amountClass = isIncome ? 'text-emerald-800' : 'text-rose-800';
+        const sign = isIncome ? '+' : '-';
+
+        return `
+          <tr class="hover:bg-slate-50">
+            <td class="py-3 px-3 whitespace-nowrap text-slate-700">${formatDateTimeDisplay(tx.date)}</td>
+            <td class="py-3 px-3 whitespace-nowrap">${badge}</td>
+            <td class="py-3 px-3 font-semibold text-graphite">${tx.description || tx.category}</td>
+            <td class="py-3 px-3 whitespace-nowrap text-slate-700">${tx.paymentMethod}</td>
+            <td class="py-3 px-3 whitespace-nowrap text-right font-extrabold ${amountClass}">${sign}${formatMoney(tx.amount)}</td>
+            <td class="py-3 px-3 text-center">
+              <button type="button" onclick="confirmDeleteTransaction('${tx.id}')"
+                class="px-3 py-1 text-xs font-bold text-rose-900 border border-rose-300 rounded hover:bg-rose-50 cursor-pointer">
+                Anular
+              </button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    // -------------------------------------------------------------------
+    // MÓDULO 2: LAVADERO (COLECTIVOS 1 Y 2 PISOS)
+    // -------------------------------------------------------------------
+    function renderWashServices() {
+      const grid = document.getElementById('washServicesGrid');
+      if (!selectedWashServiceId && appState.washServices.length > 0) {
+        selectedWashServiceId = appState.washServices[0].id;
+      }
+
+      grid.innerHTML = appState.washServices.map(srv => {
+        const isSelected = srv.id === selectedWashServiceId;
+        const btnClass = isSelected
+          ? 'bg-navy text-white border-navy shadow-md'
+          : 'bg-white text-navy border-slate-300 hover:bg-slate-100';
+
+        return `
+          <button type="button" onclick="selectWashService('${srv.id}')"
+            class="p-5 rounded-lg border-2 text-left cursor-pointer flex items-center justify-between gap-4 ${btnClass}">
+            <div>
+              <p class="text-lg sm:text-xl font-extrabold">${srv.name}</p>
+              <p class="text-xs sm:text-sm ${isSelected ? 'text-slate-200' : 'text-slate-500'}">Toque para seleccionar</p>
+            </div>
+            <p class="text-2xl sm:text-3xl font-extrabold whitespace-nowrap">${formatMoney(srv.price)}</p>
+          </button>
+        `;
+      }).join('');
+    }
+
+    function selectWashService(serviceId) {
+      selectedWashServiceId = serviceId;
+      renderWashServices();
+    }
+
+    function selectWashPayment(method) {
+      selectedWashPayment = method;
+      renderWashPaymentButtons();
+    }
+
+    function renderWashPaymentButtons() {
+      const btnEf = document.getElementById('washPayEfectivo');
+      const btnTr = document.getElementById('washPayTransferencia');
+      if (!btnEf || !btnTr) return;
+
+      if (selectedWashPayment === 'Efectivo') {
+        btnEf.className = 'py-3 px-3 rounded-lg font-bold border-2 cursor-pointer text-base bg-navy text-white border-navy';
+        btnTr.className = 'py-3 px-3 rounded-lg font-bold border-2 cursor-pointer text-base bg-white text-graphite border-slate-300 hover:bg-slate-100';
+      } else {
+        btnEf.className = 'py-3 px-3 rounded-lg font-bold border-2 cursor-pointer text-base bg-white text-graphite border-slate-300 hover:bg-slate-100';
+        btnTr.className = 'py-3 px-3 rounded-lg font-bold border-2 cursor-pointer text-base bg-navy text-white border-navy';
+      }
+    }
+
+    function registerWashIncome() {
+      const service = appState.washServices.find(s => s.id === selectedWashServiceId);
+      if (!service) {
+        showToast('Seleccione un servicio de lavado.');
+        return;
+      }
+
+      const vehicle = document.getElementById('washVehicle').value.trim();
+      const desc = vehicle ? `${service.name} · ${vehicle}` : service.name;
+
+      appState.transactions.unshift({
+        id: generateId('tx'),
+        date: new Date().toISOString(),
+        business: 'lavadero',
+        type: 'ingreso',
+        category: service.name,
+        description: desc,
+        paymentMethod: selectedWashPayment,
+        amount: Number(service.price) || 0,
+        serviceId: service.id
+      });
+
+      document.getElementById('washVehicle').value = '';
+      saveState();
+      renderAll();
+      showToast(`Lavado registrado: ${service.name} (${formatMoney(service.price)}).`);
+    }
+
+    function openTariffsModal() {
+      const container = document.getElementById('tariffsInputsContainer');
+      container.innerHTML = appState.washServices.map(srv => `
+        <div>
+          <label class="block text-sm font-bold text-graphite mb-1">${srv.name} ($)</label>
+          <input type="number" id="tariff_${srv.id}" value="${srv.price}" min="0" step="1" required
+            class="w-full p-3 border-2 border-slate-300 rounded-lg focus:border-navy outline-none" />
+        </div>
+      `).join('');
+      openModal('modalTariffs');
+    }
+
+    function saveTariffs(event) {
+      event.preventDefault();
+      appState.washServices.forEach(srv => {
+        const input = document.getElementById(`tariff_${srv.id}`);
+        if (input) {
+          srv.price = Math.max(0, Number(input.value) || 0);
+        }
+      });
+      saveState();
+      closeModal('modalTariffs');
+      renderWashServices();
+      showToast('Tarifas actualizadas correctamente.');
+    }
+
+    function handleWashExpense(event) {
+      event.preventDefault();
+      const category = document.getElementById('washExpCategory').value;
+      const amount = Number(document.getElementById('washExpAmount').value) || 0;
+      const paymentMethod = document.getElementById('washExpPayment').value;
+      const detail = document.getElementById('washExpDetail').value.trim();
+
+      if (amount <= 0) return;
+
+      appState.transactions.unshift({
+        id: generateId('tx'),
+        date: new Date().toISOString(),
+        business: 'lavadero',
+        type: 'egreso',
+        category,
+        description: detail ? `${category} — ${detail}` : category,
+        paymentMethod,
+        amount
+      });
+
+      document.getElementById('formWashExpense').reset();
+      saveState();
+      renderAll();
+      showToast(`Gasto de ${formatMoney(amount)} registrado en Lavadero.`);
+    }
+
+    function renderWashTransactions() {
+      const tbody = document.getElementById('washTransactionsBody');
+      const list = appState.transactions.filter(tx => tx.business === 'lavadero').slice(0, 30);
+
+      if (list.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="6" class="py-6 text-center text-slate-500 font-medium">No hay movimientos registrados en el lavadero.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = list.map(tx => {
+        const isIncome = tx.type === 'ingreso';
+        const badge = isIncome
+          ? '<span class="px-2.5 py-1 rounded bg-emerald-100 text-emerald-900 font-bold text-xs">Ingreso</span>'
+          : '<span class="px-2.5 py-1 rounded bg-rose-100 text-rose-900 font-bold text-xs">Egreso</span>';
+        const amountClass = isIncome ? 'text-emerald-800' : 'text-rose-800';
+        const sign = isIncome ? '+' : '-';
+
+        return `
+          <tr class="hover:bg-slate-50">
+            <td class="py-3 px-3 whitespace-nowrap text-slate-700">${formatDateTimeDisplay(tx.date)}</td>
+            <td class="py-3 px-3 whitespace-nowrap">${badge}</td>
+            <td class="py-3 px-3 font-semibold text-graphite">${tx.description || tx.category}</td>
+            <td class="py-3 px-3 whitespace-nowrap text-slate-700">${tx.paymentMethod}</td>
+            <td class="py-3 px-3 whitespace-nowrap text-right font-extrabold ${amountClass}">${sign}${formatMoney(tx.amount)}</td>
+            <td class="py-3 px-3 text-center">
+              <button type="button" onclick="confirmDeleteTransaction('${tx.id}')"
+                class="px-3 py-1 text-xs font-bold text-rose-900 border border-rose-300 rounded hover:bg-rose-50 cursor-pointer">
+                Anular
+              </button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function confirmDeleteTransaction(txId) {
+      openConfirmModal(
+        '¿Seguro que desea anular y eliminar este movimiento? Esta acción actualizará la caja y el resumen.',
+        'Sí, Eliminar',
+        () => {
+          appState.transactions = appState.transactions.filter(tx => tx.id !== txId);
+          saveState();
+          renderAll();
+          showToast('Movimiento eliminado.');
+        }
+      );
+    }
+
+    // -------------------------------------------------------------------
+    // MÓDULO 3: RESUMEN Y CAJA
+    // -------------------------------------------------------------------
+    function setSummaryPeriod(period) {
+      summaryPeriod = period;
+      renderSummary();
+    }
+
+    function setSummaryDate(dateStr) {
+      if (!dateStr) return;
+      summarySpecificDate = dateStr;
+      summaryPeriod = 'fecha';
+      renderSummary();
+    }
+
+    function setSummaryMonth(monthStr) {
+      if (!monthStr) return;
+      summarySpecificMonth = monthStr;
+      summaryPeriod = 'mes_especifico';
+      renderSummary();
+    }
+
+    function setSummaryTypeFilter(type) {
+      summaryTypeFilter = type;
+      renderSummary();
+    }
+
+    function filterTransactionsByPeriod(transactions, period) {
+      if (period === 'todo') return transactions;
+      const now = new Date();
+      const todayY = now.getFullYear();
+      const todayM = now.getMonth();
+      const todayD = now.getDate();
+
+      // Inicio de semana (lunes)
+      const startOfWeek = new Date(todayY, todayM, todayD);
+      const dayOfWeek = startOfWeek.getDay();
+      const diffToMonday = dayOfWeek === 0 ? 6 : dayOfWeek - 1;
+      startOfWeek.setDate(startOfWeek.getDate() - diffToMonday);
+      startOfWeek.setHours(0, 0, 0, 0);
+
+      let targetY = todayY, targetM = todayM, targetD = todayD;
+      if (period === 'fecha' && summarySpecificDate) {
+        const parts = summarySpecificDate.split('-');
+        if (parts.length === 3) {
+          targetY = Number(parts[0]);
+          targetM = Number(parts[1]) - 1;
+          targetD = Number(parts[2]);
+        }
+      }
+
+      let monthY = todayY, monthM = todayM;
+      if (period === 'mes_especifico' && summarySpecificMonth) {
+        const parts = summarySpecificMonth.split('-');
+        if (parts.length === 2) {
+          monthY = Number(parts[0]);
+          monthM = Number(parts[1]) - 1;
+        }
+      }
+
+      return transactions.filter(tx => {
+        const d = new Date(tx.date);
+        if (period === 'hoy') {
+          return d.getFullYear() === todayY && d.getMonth() === todayM && d.getDate() === todayD;
+        }
+        if (period === 'fecha') {
+          return d.getFullYear() === targetY && d.getMonth() === targetM && d.getDate() === targetD;
+        }
+        if (period === 'semana') {
+          return d >= startOfWeek;
+        }
+        if (period === 'mes') {
+          return d.getFullYear() === todayY && d.getMonth() === todayM;
+        }
+        if (period === 'mes_especifico') {
+          return d.getFullYear() === monthY && d.getMonth() === monthM;
+        }
+        return true;
+      });
+    }
+
+    function renderSummary() {
+      const labels = {
+        hoy: 'Hoy',
+        semana: 'Esta Semana',
+        mes: 'Este Mes',
+        mes_especifico: formatMonthInputDisplay(summarySpecificMonth),
+        todo: 'Todo el Historial',
+        fecha: `Fecha: ${formatDateInputDisplay(summarySpecificDate)}`
+      };
+      const periodText = labels[summaryPeriod] || 'Este Mes';
+      document.getElementById('arqueoPeriodLabel').textContent = periodText;
+      document.getElementById('detailPeriodLabel').textContent = periodText;
+
+      ['hoy', 'semana', 'mes', 'todo'].forEach(p => {
+        const btn = document.getElementById(`period-${p}`);
+        if (!btn) return;
+        const borderClass = p !== 'hoy' ? ' border-l-2 border-navy' : '';
+        if (p === summaryPeriod) {
+          btn.className = `period-btn px-4 sm:px-5 py-2.5 text-sm sm:text-base font-bold cursor-pointer bg-navy text-white${borderClass}`;
+        } else {
+          btn.className = `period-btn px-4 sm:px-5 py-2.5 text-sm sm:text-base font-bold cursor-pointer bg-white text-navy hover:bg-slate-100${borderClass}`;
+        }
+      });
+
+      const datePicker = document.getElementById('summaryDatePicker');
+      if (datePicker) {
+        if (summaryPeriod === 'fecha') {
+          datePicker.className = 'px-3 py-2 border-2 border-navy rounded-lg bg-navy text-white font-bold outline-none cursor-pointer';
+        } else {
+          datePicker.className = 'px-3 py-2 border-2 border-slate-300 rounded-lg bg-white text-graphite font-bold focus:border-navy outline-none cursor-pointer';
+        }
+      }
+
+      const monthPicker = document.getElementById('summaryMonthPicker');
+      if (monthPicker) {
+        if (summaryPeriod === 'mes_especifico') {
+          monthPicker.className = 'px-3 py-2 border-2 border-navy rounded-lg bg-navy text-white font-bold outline-none cursor-pointer';
+        } else {
+          monthPicker.className = 'px-3 py-2 border-2 border-slate-300 rounded-lg bg-white text-graphite font-bold focus:border-navy outline-none cursor-pointer';
+        }
+      }
+
+      ['todos', 'egreso', 'ingreso'].forEach(t => {
+        const btn = document.getElementById(`filterType-${t}`);
+        if (!btn) return;
+        const borderClass = t !== 'todos' ? ' border-l border-slate-300' : '';
+        if (t === summaryTypeFilter) {
+          btn.className = `px-3.5 py-2 text-sm font-bold cursor-pointer bg-navy text-white${borderClass}`;
+        } else {
+          btn.className = `px-3.5 py-2 text-sm font-bold cursor-pointer bg-white text-graphite hover:bg-slate-100${borderClass}`;
+        }
+      });
+
+      const filtered = filterTransactionsByPeriod(appState.transactions, summaryPeriod);
+
+      let cashIn = 0, cashOut = 0;
+      let bankIn = 0, bankOut = 0;
+      let rentalIn = 0, rentalOut = 0, rentalStays = 0;
+      let washIn = 0, washOut = 0, washCount = 0, wash1P = 0, wash2P = 0;
+
+      filtered.forEach(tx => {
+        const amt = Number(tx.amount) || 0;
+        const isIncome = tx.type === 'ingreso';
+
+        if (tx.paymentMethod === 'Efectivo') {
+          if (isIncome) cashIn += amt; else cashOut += amt;
+        } else {
+          if (isIncome) bankIn += amt; else bankOut += amt;
+        }
+
+        if (tx.business === 'alquileres') {
+          if (isIncome) {
+            rentalIn += amt;
+            if (tx.isStayStart) rentalStays++;
+          } else {
+            rentalOut += amt;
+          }
+        } else if (tx.business === 'lavadero') {
+          if (isIncome) {
+            washIn += amt;
+            washCount++;
+            if (tx.serviceId === 'colectivo_1p' || (tx.category && tx.category.includes('1 Piso'))) {
+              wash1P++;
+            } else if (tx.serviceId === 'colectivo_2p' || (tx.category && tx.category.includes('2 Pisos'))) {
+              wash2P++;
+            }
+          } else {
+            washOut += amt;
+          }
+        }
+      });
+
+      const totalIn = rentalIn + washIn;
+      const totalOut = rentalOut + washOut;
+
+      // Arqueo de Caja
+      document.getElementById('cashIn').textContent = formatMoney(cashIn);
+      document.getElementById('cashOut').textContent = formatMoney(cashOut);
+      document.getElementById('cashBalance').textContent = formatMoney(cashIn - cashOut);
+
+      document.getElementById('bankIn').textContent = formatMoney(bankIn);
+      document.getElementById('bankOut').textContent = formatMoney(bankOut);
+      document.getElementById('bankBalance').textContent = formatMoney(bankIn - bankOut);
+
+      // Total General
+      document.getElementById('totalIn').textContent = formatMoney(totalIn);
+      document.getElementById('totalOut').textContent = formatMoney(totalOut);
+      document.getElementById('totalNet').textContent = formatMoney(totalIn - totalOut);
+
+      // Alquileres
+      document.getElementById('rentalStaysCount').textContent = rentalStays;
+      document.getElementById('rentalIn').textContent = formatMoney(rentalIn);
+      document.getElementById('rentalOut').textContent = formatMoney(rentalOut);
+      document.getElementById('rentalNet').textContent = formatMoney(rentalIn - rentalOut);
+
+      // Lavadero
+      document.getElementById('washCount').textContent = washCount;
+      document.getElementById('wash1PCount').textContent = wash1P;
+      document.getElementById('wash2PCount').textContent = wash2P;
+      document.getElementById('washIn').textContent = formatMoney(washIn);
+      document.getElementById('washOut').textContent = formatMoney(washOut);
+      document.getElementById('washNet').textContent = formatMoney(washIn - washOut);
+
+      // Tabla detallada de movimientos filtrada por período y tipo
+      const tbody = document.getElementById('summaryTransactionsBody');
+      if (tbody) {
+        const detailList = summaryTypeFilter === 'todos'
+          ? filtered
+          : filtered.filter(tx => tx.type === summaryTypeFilter);
+
+        if (detailList.length === 0) {
+          tbody.innerHTML = `
+            <tr>
+              <td colspan="6" class="py-6 text-center text-slate-500 font-medium">
+                No hay movimientos registrados para este período o filtro.
+              </td>
+            </tr>
+          `;
+        } else {
+          tbody.innerHTML = detailList.map(tx => {
+            const isIncome = tx.type === 'ingreso';
+            const typeBadge = isIncome
+              ? '<span class="px-2.5 py-1 rounded bg-emerald-100 text-emerald-900 font-bold text-xs">Ingreso</span>'
+              : '<span class="px-2.5 py-1 rounded bg-rose-100 text-rose-900 font-bold text-xs">Egreso</span>';
+            const businessLabel = tx.business === 'alquileres' ? 'Alquileres' : 'Lavadero';
+            const amountClass = isIncome ? 'text-emerald-800' : 'text-rose-800';
+            const sign = isIncome ? '+' : '-';
+
+            return `
+              <tr class="hover:bg-slate-50">
+                <td class="py-3 px-3 whitespace-nowrap font-medium text-slate-700">${formatDateTimeDisplay(tx.date)}</td>
+                <td class="py-3 px-3 whitespace-nowrap font-semibold text-navy">${businessLabel}</td>
+                <td class="py-3 px-3 whitespace-nowrap">${typeBadge}</td>
+                <td class="py-3 px-3 font-semibold text-graphite">${tx.description || tx.category}</td>
+                <td class="py-3 px-3 whitespace-nowrap text-slate-700">${tx.paymentMethod}</td>
+                <td class="py-3 px-3 whitespace-nowrap text-right font-extrabold ${amountClass}">${sign}${formatMoney(tx.amount)}</td>
+              </tr>
+            `;
+          }).join('');
+        }
+      }
+    }
+
+    function exportToCSV() {
+      const filtered = filterTransactionsByPeriod(appState.transactions, summaryPeriod);
+      if (filtered.length === 0) {
+        showToast('No hay movimientos en este período para exportar.');
+        return;
+      }
+
+      const headers = ['Fecha y Hora', 'Negocio', 'Tipo', 'Categoría', 'Detalle', 'Medio de Pago', 'Monto'];
+      const rows = filtered.map(tx => {
+        const sign = tx.type === 'egreso' ? -1 : 1;
+        return [
+          formatDateTimeDisplay(tx.date),
+          tx.business === 'alquileres' ? 'Alquileres' : 'Lavadero',
+          tx.type === 'ingreso' ? 'Ingreso' : 'Egreso',
+          tx.category || '',
+          tx.description || '',
+          tx.paymentMethod || '',
+          sign * (Number(tx.amount) || 0)
+        ];
+      });
+
+      const csvContent = '\uFEFF' + [headers, ...rows]
+        .map(row => row.map(cell => `"${String(cell).replace(/"/g, '""')}"`).join(';'))
+        .join('\n');
+
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      let suffix = `${summaryPeriod}_${getTodayISO()}`;
+      if (summaryPeriod === 'fecha') suffix = `fecha_${summarySpecificDate}`;
+      if (summaryPeriod === 'mes_especifico') suffix = `mes_${summarySpecificMonth}`;
+      link.download = `Resumen_${suffix}.csv`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+      showToast('Archivo CSV descargado.');
+    }
+
+    // Exponer funciones al ámbito global para los manejadores HTML
+    window.switchTab = switchTab;
+    window.handleRoomClick = handleRoomClick;
+    window.updateCheckInBalance = updateCheckInBalance;
+    window.handleCheckIn = handleCheckIn;
+    window.collectRoomBalance = collectRoomBalance;
+    window.setRoomCleaning = setRoomCleaning;
+    window.cancelRoomStay = cancelRoomStay;
+    window.markRoomFreeFromCleaning = markRoomFreeFromCleaning;
+    window.handleRentalExpense = handleRentalExpense;
+    window.selectWashService = selectWashService;
+    window.selectWashPayment = selectWashPayment;
+    window.registerWashIncome = registerWashIncome;
+    window.openTariffsModal = openTariffsModal;
+    window.saveTariffs = saveTariffs;
+    window.handleWashExpense = handleWashExpense;
+    window.confirmDeleteTransaction = confirmDeleteTransaction;
+    window.setSummaryPeriod = setSummaryPeriod;
+    window.setSummaryDate = setSummaryDate;
+    window.setSummaryMonth = setSummaryMonth;
+    window.setSummaryTypeFilter = setSummaryTypeFilter;
+    window.exportToCSV = exportToCSV;
+    window.exportBackupJSON = exportBackupJSON;
+    window.triggerImportBackup = triggerImportBackup;
+    window.handleImportBackupFile = handleImportBackupFile;
+    window.confirmResetData = confirmResetData;
+    window.openSyncModal = openSyncModal;
+    window.saveSyncCode = saveSyncCode;
+    window.closeModal = closeModal;
+
+    // Escuchar cambios de conexión del navegador en tiempo real
+    window.addEventListener('online', () => {
+      updateSyncBadge('online', `Sincronizado (${currentSyncCode})`);
+      showToast('Conexión recuperada. Sincronizando cambios...');
+    });
+    window.addEventListener('offline', () => {
+      updateSyncBadge('offline', `Sin Wi-Fi · Guardado local (${currentSyncCode})`);
+      showToast('Sin conexión: puede seguir trabajando con normalidad.');
+    });
+
+    // -------------------------------------------------------------------
+    // INICIALIZACIÓN
+    // -------------------------------------------------------------------
+    window.addEventListener('DOMContentLoaded', () => {
+      const now = new Date();
+      document.getElementById('currentDateDisplay').textContent = now.toLocaleDateString('es-AR', {
+        weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'
+      });
+
+      const datePicker = document.getElementById('summaryDatePicker');
+      if (datePicker) {
+        datePicker.value = getTodayISO();
+      }
+      const monthPicker = document.getElementById('summaryMonthPicker');
+      if (monthPicker) {
+        monthPicker.value = getCurrentMonthISO();
+      }
+
+      initCloudSync();
+      switchTab('alquileres');
+    });
+  </script>
+</body>
+</html>
