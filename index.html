@@ -818,7 +818,27 @@
 
     // OPCIONAL (para sincronización automática en la nube desde GitHub Pages):
     // Si más adelante creás tu proyecto gratuito, pegá aquí tu objeto de configuración.
-    const MANUAL_FIREBASE_CONFIG = { apiKey: "...", authDomain: "...", projectId: "...", ... };
+    const MANUAL_FIREBASE_CONFIG = // Import the functions you need from the SDKs you need
+import { initializeApp } from "firebase/app";
+import { getAnalytics } from "firebase/analytics";
+// TODO: Add SDKs for Firebase products that you want to use
+// https://firebase.google.com/docs/web/setup#available-libraries
+
+// Your web app's Firebase configuration
+// For Firebase JS SDK v7.20.0 and later, measurementId is optional
+const firebaseConfig = {
+  apiKey: "AIzaSyCUrNdSp-k0E1K7tCREKQGE6DJ-flRjkHc",
+  authDomain: "control-f45a5.firebaseapp.com",
+  projectId: "control-f45a5",
+  storageBucket: "control-f45a5.firebasestorage.app",
+  messagingSenderId: "108455808401",
+  appId: "1:108455808401:web:6091f153facc89ca091e30",
+  measurementId: "G-MRXLTNLQYG"
+};
+
+// Initialize Firebase
+const app = initializeApp(firebaseConfig);
+const analytics = getAnalytics(app);
 
     // -------------------------------------------------------------------
     // BASE DE DATOS LOCAL INTERNA (IndexedDB) — PERSISTENCIA 100% OFFLINE
