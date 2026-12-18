@@ -55,7 +55,7 @@
     /* Estilos de respaldo integrados para uso 100% sin conexión (si no carga el CDN) */
     .hidden { display: none !important; }
     header { background-color: #1B365D; color: #FFFFFF; }
-    nav { background-color: #FFFFFF; border-bottom: 1px solid #CBD5E1; }
+    nav { background-color: #FFFFFF; color: #1B365D; border-bottom: 1px solid #CBD5E1; }
     main { max-width: 72rem; width: 100%; margin: 0 auto; padding: 1.5rem 1rem; }
     table { width: 100%; border-collapse: collapse; }
     th, td { padding: 0.75rem; border-bottom: 1px solid #E2E8F0; }
@@ -89,18 +89,18 @@
     </div>
 
     <!-- Navegación de 3 pestañas grandes -->
-    <nav class="bg-white border-b border-slate-300">
+    <nav class="bg-white text-navy border-b border-slate-300">
       <div class="max-w-6xl mx-auto px-2 sm:px-4 grid grid-cols-3 gap-1 sm:gap-3 py-2">
         <button id="tab-alquileres" onclick="switchTab('alquileres')"
-          class="tab-btn py-3 px-2 sm:px-4 rounded-lg text-sm sm:text-lg font-bold border-2 text-center cursor-pointer">
+          class="tab-btn py-3 px-2 sm:px-4 rounded-lg text-sm sm:text-lg font-bold border-2 border-navy bg-navy text-white text-center cursor-pointer">
           1. Alquileres (Dpto)
         </button>
         <button id="tab-lavadero" onclick="switchTab('lavadero')"
-          class="tab-btn py-3 px-2 sm:px-4 rounded-lg text-sm sm:text-lg font-bold border-2 text-center cursor-pointer">
+          class="tab-btn py-3 px-2 sm:px-4 rounded-lg text-sm sm:text-lg font-bold border-2 border-slate-300 bg-white text-navy text-center cursor-pointer">
           2. Lavadero
         </button>
         <button id="tab-resumen" onclick="switchTab('resumen')"
-          class="tab-btn py-3 px-2 sm:px-4 rounded-lg text-sm sm:text-lg font-bold border-2 text-center cursor-pointer">
+          class="tab-btn py-3 px-2 sm:px-4 rounded-lg text-sm sm:text-lg font-bold border-2 border-slate-300 bg-white text-navy text-center cursor-pointer">
           3. Resumen y Caja
         </button>
       </div>
@@ -787,7 +787,7 @@
         </div>
         <div>
           <label class="block text-sm font-bold text-graphite mb-1">Código de Negocio Compartido</label>
-          <input type="text" id="syncCodeInput" required placeholder="Ej: negocio-papa-2027"
+          <input type="text" id="syncCodeInput" required placeholder="Ej: principal"
             class="w-full p-3 border-2 border-slate-300 rounded-lg focus:border-navy outline-none font-bold text-navy" />
           <p class="text-xs text-slate-500 mt-1">Use letras y números sin espacios (ej: <em>principal</em> o <em>alquileres2027</em>).</p>
         </div>
@@ -814,7 +814,7 @@
     import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
     import { getFirestore, doc, setDoc, onSnapshot, enableIndexedDbPersistence } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
-    const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'gestion-integral-control';
 
     // Configuración de Firebase para sincronización automática entre celular y PC
     const MANUAL_FIREBASE_CONFIG = {
@@ -829,4 +829,1374 @@
 
     // -------------------------------------------------------------------
     // BASE DE DATOS LOCAL INTERNA (IndexedDB) — PERSISTENCIA 100% OFFLINE
-// ... existing code ... -->
+    // -------------------------------------------------------------------
+    const IDB_NAME = 'GestionIntegralDB_v1';
+    const IDB_STORE = 'kv';
+
+    function openIDB() {
+      return new Promise((resolve, reject) => {
+        if (!window.indexedDB) {
+          reject(new Error('IndexedDB no disponible'));
+          return;
+        }
+        const req = indexedDB.open(IDB_NAME, 1);
+        req.onupgradeneeded = (e) => {
+          const idb = e.target.result;
+          if (!idb.objectStoreNames.contains(IDB_STORE)) {
+            idb.createObjectStore(IDB_STORE);
+          }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function idbGet(key) {
+      try {
+        const idb = await openIDB();
+        return await new Promise((resolve, reject) => {
+          const tx = idb.transaction(IDB_STORE, 'readonly');
+          const req = tx.objectStore(IDB_STORE).get(key);
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => reject(req.error);
+        });
+      } catch (err) {
+        return null;
+      }
+    }
+
+    async function idbSet(key, value) {
+      try {
+        const idb = await openIDB();
+        await new Promise((resolve, reject) => {
+          const tx = idb.transaction(IDB_STORE, 'readwrite');
+          const req = tx.objectStore(IDB_STORE).put(value, key);
+          req.onsuccess = () => resolve();
+          req.onerror = () => reject(req.error);
+        });
+      } catch (err) {
+        console.warn('No se pudo guardar localmente en IndexedDB:', err);
+      }
+    }
+
+    // -------------------------------------------------------------------
+    // ESTADO INICIAL Y MODELO DE DATOS
+    // -------------------------------------------------------------------
+    function createEmptyState() {
+      return {
+        rooms: [
+          { id: 1, name: 'Habitación 1', status: 'libre', guest: null },
+          { id: 2, name: 'Habitación 2', status: 'libre', guest: null },
+          { id: 3, name: 'Habitación 3', status: 'libre', guest: null },
+          { id: 4, name: 'Habitación 4', status: 'libre', guest: null }
+        ],
+        washServices: [
+          { id: '1p-completo', name: 'Colectivo 1 Piso — Completo', category: '1p', price: 35000 },
+          { id: '1p-exterior', name: 'Colectivo 1 Piso — Solo Exterior', category: '1p', price: 22000 },
+          { id: '2p-completo', name: 'Colectivo 2 Pisos — Completo', category: '2p', price: 55000 },
+          { id: '2p-exterior', name: 'Colectivo 2 Pisos — Solo Exterior', category: '2p', price: 35000 }
+        ],
+        transactions: [],
+        updatedAt: Date.now()
+      };
+    }
+
+    let state = createEmptyState();
+    let activeTab = 'alquileres';
+    let selectedWashServiceId = '1p-completo';
+    let selectedWashPayment = 'Efectivo';
+    let summaryPeriod = 'mes'; // 'hoy' | 'semana' | 'mes' | 'todo' | 'mes_especifico' | 'fecha_exacta'
+    let summarySpecificMonth = '';
+    let summarySpecificDate = '';
+    let summaryTypeFilter = 'todos'; // 'todos' | 'ingreso' | 'egreso'
+    let pendingConfirmAction = null;
+
+    // Variables de sincronización Firebase
+    let db = null;
+    let auth = null;
+    let currentUser = null;
+    let syncCode = 'principal';
+    let unsubscribeSnapshot = null;
+    let toastTimer = null;
+
+    // -------------------------------------------------------------------
+    // UTILIDADES DE FORMATO Y FECHAS
+    // -------------------------------------------------------------------
+    function formatMoney(amount) {
+      const num = Number(amount) || 0;
+      const sign = num < 0 ? '-' : '';
+      return sign + '$' + Math.abs(Math.round(num)).toLocaleString('es-AR');
+    }
+
+    function escapeHtml(str) {
+      if (str === null || str === undefined) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function toLocalDateTimeInputValue(dateObj) {
+      const d = dateObj || new Date();
+      const pad = (n) => String(n).padStart(2, '0');
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    }
+
+    function formatDateShort(isoStr) {
+      if (!isoStr) return '-';
+      const d = new Date(isoStr);
+      if (isNaN(d.getTime())) return isoStr;
+      return d.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric' });
+    }
+
+    function formatDateTimeShort(isoStr) {
+      if (!isoStr) return '-';
+      const d = new Date(isoStr);
+      if (isNaN(d.getTime())) return isoStr;
+      return d.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', year: '2-digit' }) +
+        ' ' + d.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
+    }
+
+    function isSameLocalDay(d1, d2) {
+      return d1.getFullYear() === d2.getFullYear() &&
+        d1.getMonth() === d2.getMonth() &&
+        d1.getDate() === d2.getDate();
+    }
+
+    function updateHeaderDate() {
+      const el = document.getElementById('currentDateDisplay');
+      if (!el) return;
+      const now = new Date();
+      el.textContent = now.toLocaleDateString('es-AR', {
+        weekday: 'long',
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric'
+      });
+    }
+
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      const toastMsg = document.getElementById('toastMessage');
+      if (!toast || !toastMsg) return;
+      toastMsg.textContent = msg;
+      toast.classList.remove('hidden');
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.classList.add('hidden');
+      }, 3200);
+    }
+
+    function setSyncBadge(status, text) {
+      const dot = document.getElementById('syncStatusDot');
+      const label = document.getElementById('syncStatusText');
+      if (!dot || !label) return;
+      label.textContent = text;
+      dot.className = 'w-2.5 h-2.5 rounded-full inline-block ';
+      if (status === 'online') {
+        dot.className += 'bg-emerald-400';
+      } else if (status === 'offline') {
+        dot.className += 'bg-amber-400';
+      } else {
+        dot.className += 'bg-rose-400';
+      }
+    }
+
+    // -------------------------------------------------------------------
+    // GUARDADO Y SINCRONIZACIÓN (INDEXEDDB + FIRESTORE)
+    // -------------------------------------------------------------------
+    async function persistState() {
+      state.updatedAt = Date.now();
+      // 1. Guardar siempre en el equipo inmediatamente
+      await idbSet('app_state_' + syncCode, state);
+
+      // 2. Enviar a Firebase si está autenticado
+      if (db && currentUser) {
+        try {
+          const ref = doc(db, 'artifacts', appId, 'public', 'data', 'gestion_negocio', syncCode);
+          await setDoc(ref, {
+            payload: JSON.stringify(state),
+            updatedAt: state.updatedAt,
+            updatedBy: currentUser.uid
+          });
+        } catch (err) {
+          console.warn('Error al guardar en la nube (se sincronizará al volver la señal):', err);
+        }
+      }
+    }
+
+    function sanitizeSyncCode(raw) {
+      const cleaned = String(raw || 'principal')
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9_-]/g, '');
+      return cleaned || 'principal';
+    }
+
+    function subscribeToCloud() {
+      if (!db || !currentUser) return;
+      if (unsubscribeSnapshot) {
+        unsubscribeSnapshot();
+        unsubscribeSnapshot = null;
+      }
+
+      const ref = doc(db, 'artifacts', appId, 'public', 'data', 'gestion_negocio', syncCode);
+      unsubscribeSnapshot = onSnapshot(
+        ref,
+        async (snap) => {
+          if (snap.exists()) {
+            const data = snap.data();
+            if (data && data.payload) {
+              try {
+                const remoteState = JSON.parse(data.payload);
+                const remoteTime = Number(remoteState.updatedAt) || Number(data.updatedAt) || 0;
+                const localTime = Number(state.updatedAt) || 0;
+                if (remoteTime >= localTime) {
+                  state = normalizeState(remoteState);
+                  await idbSet('app_state_' + syncCode, state);
+                  renderAll();
+                }
+              } catch (e) {
+                console.error('Error leyendo datos remotos:', e);
+              }
+            }
+          } else {
+            // Si aún no existe el documento en la nube, subimos el estado actual
+            await persistState();
+          }
+
+          if (navigator.onLine) {
+            setSyncBadge('online', `Sincronizado (${syncCode})`);
+          } else {
+            setSyncBadge('offline', `Sin Wi-Fi — Guardado local (${syncCode})`);
+          }
+        },
+        (error) => {
+          console.error('Error en sincronización Firestore:', error);
+          setSyncBadge('offline', `Guardado en este equipo (${syncCode})`);
+        }
+      );
+    }
+
+    function normalizeState(raw) {
+      const base = createEmptyState();
+      if (!raw || typeof raw !== 'object') return base;
+      return {
+        rooms: Array.isArray(raw.rooms) && raw.rooms.length === 4 ? raw.rooms : base.rooms,
+        washServices: Array.isArray(raw.washServices) && raw.washServices.length > 0 ? raw.washServices : base.washServices,
+        transactions: Array.isArray(raw.transactions) ? raw.transactions : [],
+        updatedAt: Number(raw.updatedAt) || Date.now()
+      };
+    }
+
+    async function initFirebaseSync() {
+      let config = null;
+      if (typeof __firebase_config !== 'undefined' && __firebase_config) {
+        try {
+          config = JSON.parse(__firebase_config);
+        } catch (e) {
+          config = MANUAL_FIREBASE_CONFIG;
+        }
+      } else {
+        config = MANUAL_FIREBASE_CONFIG;
+      }
+
+      if (!config || !config.apiKey) {
+        setSyncBadge('offline', 'Guardado en este equipo');
+        return;
+      }
+
+      try {
+        const app = initializeApp(config);
+        auth = getAuth(app);
+        db = getFirestore(app);
+
+        // Activar persistencia offline de Firestore si es posible
+        try {
+          await enableIndexedDbPersistence(db);
+        } catch (persistErr) {
+          // Puede fallar si hay varias pestañas abiertas; es normal
+        }
+
+        // Autenticación obligatoria antes de cualquier consulta
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          const cred = await signInWithCustomToken(auth, __initial_auth_token);
+          currentUser = cred.user;
+        } else {
+          const cred = await signInAnonymously(auth);
+          currentUser = cred.user;
+        }
+
+        const uidEl = document.getElementById('deviceUserIdDisplay');
+        if (uidEl && currentUser) {
+          uidEl.textContent = currentUser.uid;
+        }
+
+        subscribeToCloud();
+      } catch (err) {
+        console.error('No se pudo conectar con Firebase:', err);
+        setSyncBadge('offline', 'Guardado en este equipo');
+      }
+    }
+
+    // -------------------------------------------------------------------
+    // NAVEGACIÓN DE PESTAÑAS Y MODALES
+    // -------------------------------------------------------------------
+    function switchTab(tabName) {
+      activeTab = tabName;
+      const views = ['alquileres', 'lavadero', 'resumen'];
+      views.forEach((v) => {
+        const section = document.getElementById('view-' + v);
+        const btn = document.getElementById('tab-' + v);
+        if (!section || !btn) return;
+        if (v === tabName) {
+          section.classList.remove('hidden');
+          btn.className = 'tab-btn py-3 px-2 sm:px-4 rounded-lg text-sm sm:text-lg font-bold border-2 border-navy bg-navy text-white text-center cursor-pointer';
+        } else {
+          section.classList.add('hidden');
+          btn.className = 'tab-btn py-3 px-2 sm:px-4 rounded-lg text-sm sm:text-lg font-bold border-2 border-slate-300 bg-white text-navy hover:bg-slate-100 text-center cursor-pointer';
+        }
+      });
+      renderAll();
+    }
+
+    function openModal(id) {
+      const el = document.getElementById(id);
+      if (el) el.classList.remove('hidden');
+    }
+
+    function closeModal(id) {
+      const el = document.getElementById(id);
+      if (el) el.classList.add('hidden');
+    }
+
+    function openConfirmModal(message, btnLabel, callback) {
+      const msgEl = document.getElementById('confirmMessage');
+      const btnEl = document.getElementById('confirmActionBtn');
+      if (!msgEl || !btnEl) return;
+      msgEl.textContent = message;
+      btnEl.textContent = btnLabel || 'Sí, Confirmar';
+      pendingConfirmAction = callback;
+      openModal('modalConfirm');
+    }
+
+    // -------------------------------------------------------------------
+    // MÓDULO 1: ALQUILERES (HABITACIONES Y GASTOS)
+    // -------------------------------------------------------------------
+    function renderRentalAlerts() {
+      const container = document.getElementById('rentalAlertsContainer');
+      const list = document.getElementById('rentalAlertsList');
+      if (!container || !list) return;
+
+      const alerts = [];
+      const today = new Date();
+
+      state.rooms.forEach((room) => {
+        if (room.status === 'ocupada' && room.guest) {
+          const g = room.guest;
+          const balance = Math.max(0, (Number(g.total) || 0) - (Number(g.paid) || 0));
+          if (balance > 0) {
+            alerts.push(`${room.name} (${g.name}): tiene saldo pendiente de ${formatMoney(balance)}.`);
+          }
+          if (g.checkOut) {
+            const outDate = new Date(g.checkOut);
+            if (!isNaN(outDate.getTime())) {
+              if (isSameLocalDay(outDate, today)) {
+                alerts.push(`${room.name} (${g.name}): tiene salida prevista HOY (${formatDateTimeShort(g.checkOut)}).`);
+              } else if (outDate < today) {
+                alerts.push(`${room.name} (${g.name}): salida vencida el ${formatDateTimeShort(g.checkOut)}.`);
+              }
+            }
+          }
+        } else if (room.status === 'limpieza') {
+          alerts.push(`${room.name}: pendiente de limpieza para volver a habilitar.`);
+        }
+      });
+
+      if (alerts.length === 0) {
+        container.classList.add('hidden');
+        list.innerHTML = '';
+      } else {
+        container.classList.remove('hidden');
+        list.innerHTML = alerts.map((a) => `<li>${escapeHtml(a)}</li>`).join('');
+      }
+    }
+
+    function renderRooms() {
+      const grid = document.getElementById('roomsGrid');
+      if (!grid) return;
+      const today = new Date();
+
+      grid.innerHTML = state.rooms.map((room) => {
+        if (room.status === 'libre') {
+          return `
+            <div onclick="openRoomModal(${room.id})"
+              class="border-2 border-emerald-500 bg-emerald-50/70 hover:bg-emerald-100/70 rounded-lg p-5 cursor-pointer flex flex-col justify-between gap-3">
+              <div class="flex items-center justify-between">
+                <h3 class="text-xl font-extrabold text-navy">${escapeHtml(room.name)}</h3>
+                <span class="px-3 py-1 rounded-md text-xs font-extrabold uppercase bg-emerald-700 text-white">Libre</span>
+              </div>
+              <p class="text-sm sm:text-base text-emerald-950 font-medium">Disponible para nuevo huésped.</p>
+              <div class="pt-2 border-t border-emerald-200 text-right">
+                <span class="inline-block px-4 py-2 rounded-lg bg-emerald-800 text-white text-sm font-bold">+ Registrar Ingreso</span>
+              </div>
+            </div>
+          `;
+        }
+
+        if (room.status === 'limpieza') {
+          return `
+            <div onclick="openRoomModal(${room.id})"
+              class="border-2 border-amber-500 bg-amber-50 hover:bg-amber-100/80 rounded-lg p-5 cursor-pointer flex flex-col justify-between gap-3">
+              <div class="flex items-center justify-between">
+                <h3 class="text-xl font-extrabold text-navy">${escapeHtml(room.name)}</h3>
+                <span class="px-3 py-1 rounded-md text-xs font-extrabold uppercase bg-amber-600 text-white">En Limpieza</span>
+              </div>
+              <p class="text-sm sm:text-base text-amber-950 font-medium">Toque aquí cuando esté lista para volver a alquilar.</p>
+              <div class="pt-2 border-t border-amber-200 text-right">
+                <span class="inline-block px-4 py-2 rounded-lg bg-amber-600 text-white text-sm font-bold">Marcar como Libre</span>
+              </div>
+            </div>
+          `;
+        }
+
+        // Ocupada
+        const g = room.guest || {};
+        const total = Number(g.total) || 0;
+        const paid = Number(g.paid) || 0;
+        const balance = Math.max(0, total - paid);
+        const outDate = g.checkOut ? new Date(g.checkOut) : null;
+        const leavesToday = outDate && !isNaN(outDate.getTime()) && (isSameLocalDay(outDate, today) || outDate < today);
+
+        const cardStyle = leavesToday
+          ? 'border-amber-600 bg-amber-50/80 hover:bg-amber-100/70'
+          : 'border-rose-500 bg-rose-50/70 hover:bg-rose-100/70';
+
+        const badgeHtml = leavesToday
+          ? '<span class="px-3 py-1 rounded-md text-xs font-extrabold uppercase bg-amber-600 text-white">Sale Hoy / Vencida</span>'
+          : '<span class="px-3 py-1 rounded-md text-xs font-extrabold uppercase bg-rose-800 text-white">Ocupada</span>';
+
+        return `
+          <div onclick="openRoomModal(${room.id})"
+            class="border-2 ${cardStyle} rounded-lg p-5 cursor-pointer flex flex-col justify-between gap-3">
+            <div class="flex items-center justify-between gap-2">
+              <h3 class="text-xl font-extrabold text-navy">${escapeHtml(room.name)}</h3>
+              ${badgeHtml}
+            </div>
+            <div class="space-y-1 text-sm sm:text-base text-graphite">
+              <p class="font-bold text-lg text-slate-900">${escapeHtml(g.name || 'Huésped')}</p>
+              <p><span class="font-semibold">Personas:</span> ${escapeHtml(g.count || 1)} &nbsp;•&nbsp; <span class="font-semibold">DNI:</span> ${escapeHtml(g.dni || '-')}</p>
+              <p><span class="font-semibold">Salida:</span> ${escapeHtml(formatDateTimeShort(g.checkOut))}</p>
+            </div>
+            <div class="pt-2 border-t border-slate-300/70 flex items-center justify-between">
+              <span class="text-sm font-bold ${balance > 0 ? 'text-rose-800' : 'text-emerald-800'}">
+                ${balance > 0 ? 'Saldo pendiente: ' + formatMoney(balance) : 'Estadía Pagada'}
+              </span>
+              <span class="px-3 py-1.5 rounded-lg bg-navy text-white text-xs sm:text-sm font-bold">Gestionar</span>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function openRoomModal(roomId) {
+      const room = state.rooms.find((r) => r.id === roomId);
+      if (!room) return;
+
+      if (room.status === 'libre') {
+        document.getElementById('checkInRoomId').value = room.id;
+        document.getElementById('checkInTitle').textContent = `Registrar Ingreso — ${room.name}`;
+        document.getElementById('formCheckIn').reset();
+
+        const now = new Date();
+        const tomorrow = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+        tomorrow.setHours(10, 0, 0, 0);
+
+        document.getElementById('guestCheckInDate').value = toLocalDateTimeInputValue(now);
+        document.getElementById('guestCheckOutDate').value = toLocalDateTimeInputValue(tomorrow);
+        document.getElementById('guestCount').value = 1;
+        document.getElementById('guestPaid').value = 0;
+        updateCheckInBalance();
+        openModal('modalCheckIn');
+        return;
+      }
+
+      if (room.status === 'limpieza') {
+        document.getElementById('cleanRoomId').value = room.id;
+        document.getElementById('cleanTitle').textContent = `${room.name} — En Limpieza`;
+        openModal('modalCleaning');
+        return;
+      }
+
+      // Ocupada
+      const g = room.guest || {};
+      const total = Number(g.total) || 0;
+      const paid = Number(g.paid) || 0;
+      const balance = Math.max(0, total - paid);
+
+      document.getElementById('occRoomId').value = room.id;
+      document.getElementById('occTitle').textContent = `${room.name} — Ocupada`;
+      document.getElementById('occName').textContent = g.name || '-';
+      document.getElementById('occDni').textContent = g.dni || '-';
+      document.getElementById('occPhone').textContent = g.phone || '-';
+      document.getElementById('occCount').textContent = g.count || 1;
+      document.getElementById('occIn').textContent = formatDateTimeShort(g.checkIn);
+      document.getElementById('occOut').textContent = formatDateTimeShort(g.checkOut);
+      document.getElementById('occTotal').textContent = formatMoney(total);
+      document.getElementById('occPaid').textContent = formatMoney(paid);
+      document.getElementById('occBalance').textContent = formatMoney(balance);
+
+      const payBox = document.getElementById('occPayBalanceBox');
+      if (balance > 0) {
+        payBox.classList.remove('hidden');
+        document.getElementById('occPayAmount').value = balance;
+      } else {
+        payBox.classList.add('hidden');
+      }
+
+      openModal('modalOccupied');
+    }
+
+    function updateCheckInBalance() {
+      const total = Number(document.getElementById('guestTotal').value) || 0;
+      const paid = Number(document.getElementById('guestPaid').value) || 0;
+      const balance = Math.max(0, total - paid);
+      const preview = document.getElementById('guestBalancePreview');
+      if (preview) {
+        preview.textContent = formatMoney(balance);
+        preview.className = balance > 0
+          ? 'text-2xl font-extrabold text-rose-800'
+          : 'text-2xl font-extrabold text-emerald-800';
+      }
+    }
+
+    async function handleCheckIn(event) {
+      event.preventDefault();
+      const roomId = Number(document.getElementById('checkInRoomId').value);
+      const room = state.rooms.find((r) => r.id === roomId);
+      if (!room) return;
+
+      const name = document.getElementById('guestName').value.trim();
+      const dni = document.getElementById('guestDni').value.trim();
+      const phone = document.getElementById('guestPhone').value.trim();
+      const count = Number(document.getElementById('guestCount').value) || 1;
+      const paymentMethod = document.getElementById('guestPaymentMethod').value;
+      const checkIn = document.getElementById('guestCheckInDate').value;
+      const checkOut = document.getElementById('guestCheckOutDate').value;
+      const total = Number(document.getElementById('guestTotal').value) || 0;
+      const paid = Number(document.getElementById('guestPaid').value) || 0;
+
+      const stayId = 'stay_' + Date.now();
+      room.status = 'ocupada';
+      room.guest = { stayId, name, dni, phone, count, checkIn, checkOut, total, paid };
+
+      if (paid > 0) {
+        state.transactions.unshift({
+          id: 'tx_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+          date: new Date().toISOString(),
+          business: 'alquileres',
+          type: 'ingreso',
+          category: paid >= total ? 'Estadía Completa' : 'Seña Estadía',
+          detail: `${room.name} — ${name}`,
+          payment: paymentMethod,
+          amount: paid,
+          stayId
+        });
+      }
+
+      closeModal('modalCheckIn');
+      renderAll();
+      await persistState();
+      showToast(`Ingreso registrado en ${room.name}.`);
+    }
+
+    async function collectRoomBalance() {
+      const roomId = Number(document.getElementById('occRoomId').value);
+      const room = state.rooms.find((r) => r.id === roomId);
+      if (!room || !room.guest) return;
+
+      const amount = Number(document.getElementById('occPayAmount').value) || 0;
+      const method = document.getElementById('occPayMethod').value;
+      if (amount <= 0) {
+        showToast('Ingrese un monto válido mayor a 0.');
+        return;
+      }
+
+      room.guest.paid = (Number(room.guest.paid) || 0) + amount;
+      state.transactions.unshift({
+        id: 'tx_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+        date: new Date().toISOString(),
+        business: 'alquileres',
+        type: 'ingreso',
+        category: 'Cobro Saldo Estadía',
+        detail: `${room.name} — ${room.guest.name}`,
+        payment: method,
+        amount,
+        stayId: room.guest.stayId || null
+      });
+
+      closeModal('modalOccupied');
+      renderAll();
+      await persistState();
+      showToast(`Cobro de ${formatMoney(amount)} registrado.`);
+    }
+
+    async function setRoomCleaning() {
+      const roomId = Number(document.getElementById('occRoomId').value);
+      const room = state.rooms.find((r) => r.id === roomId);
+      if (!room) return;
+
+      room.status = 'limpieza';
+      room.guest = null;
+      closeModal('modalOccupied');
+      renderAll();
+      await persistState();
+      showToast(`${room.name} pasó a Limpieza.`);
+    }
+
+    function cancelRoomStay() {
+      const roomId = Number(document.getElementById('occRoomId').value);
+      const room = state.rooms.find((r) => r.id === roomId);
+      if (!room) return;
+
+      openConfirmModal(
+        `¿Seguro que desea liberar ${room.name} y anular los datos de este huésped? (Si ya registró pagos, puede anularlos en la tabla de movimientos).`,
+        'Sí, Liberar',
+        async () => {
+          room.status = 'libre';
+          room.guest = null;
+          closeModal('modalOccupied');
+          renderAll();
+          await persistState();
+          showToast(`${room.name} liberada.`);
+        }
+      );
+    }
+
+    async function markRoomFreeFromCleaning() {
+      const roomId = Number(document.getElementById('cleanRoomId').value);
+      const room = state.rooms.find((r) => r.id === roomId);
+      if (!room) return;
+
+      room.status = 'libre';
+      room.guest = null;
+      closeModal('modalCleaning');
+      renderAll();
+      await persistState();
+      showToast(`${room.name} habilitada como Libre.`);
+    }
+
+    async function handleRentalExpense(event) {
+      event.preventDefault();
+      const category = document.getElementById('rentalExpCategory').value;
+      const amount = Number(document.getElementById('rentalExpAmount').value) || 0;
+      const payment = document.getElementById('rentalExpPayment').value;
+      const detail = document.getElementById('rentalExpDetail').value.trim();
+
+      if (amount <= 0) {
+        showToast('Ingrese un monto válido.');
+        return;
+      }
+
+      state.transactions.unshift({
+        id: 'tx_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+        date: new Date().toISOString(),
+        business: 'alquileres',
+        type: 'egreso',
+        category,
+        detail: detail || category,
+        payment,
+        amount
+      });
+
+      document.getElementById('formRentalExpense').reset();
+      renderAll();
+      await persistState();
+      showToast(`Gasto de ${formatMoney(amount)} registrado en Departamento.`);
+    }
+
+    function renderRentalTransactions() {
+      const tbody = document.getElementById('rentalTransactionsBody');
+      if (!tbody) return;
+      const rows = state.transactions.filter((t) => t.business === 'alquileres').slice(0, 30);
+
+      if (rows.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="6" class="py-6 text-center text-slate-500">No hay movimientos registrados en el departamento.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = rows.map((t) => `
+        <tr class="hover:bg-slate-50">
+          <td class="py-3 px-3 whitespace-nowrap text-slate-600">${escapeHtml(formatDateTimeShort(t.date))}</td>
+          <td class="py-3 px-3">
+            <span class="px-2.5 py-1 rounded text-xs font-bold ${t.type === 'ingreso' ? 'bg-emerald-100 text-emerald-900' : 'bg-rose-100 text-rose-900'}">
+              ${t.type === 'ingreso' ? 'Ingreso' : 'Egreso'}
+            </span>
+          </td>
+          <td class="py-3 px-3">
+            <span class="font-semibold text-graphite">${escapeHtml(t.category)}</span>
+            ${t.detail && t.detail !== t.category ? `<span class="text-slate-500"> — ${escapeHtml(t.detail)}</span>` : ''}
+          </td>
+          <td class="py-3 px-3">${escapeHtml(t.payment)}</td>
+          <td class="py-3 px-3 text-right font-bold whitespace-nowrap ${t.type === 'ingreso' ? 'text-emerald-800' : 'text-rose-800'}">
+            ${t.type === 'ingreso' ? '+' : '-'}${formatMoney(t.amount)}
+          </td>
+          <td class="py-3 px-3 text-center">
+            <button type="button" onclick="confirmDeleteTransaction('${escapeHtml(t.id)}')"
+              class="px-3 py-1 text-xs font-bold text-rose-900 border border-rose-300 hover:bg-rose-50 rounded cursor-pointer">
+              Anular
+            </button>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    // -------------------------------------------------------------------
+    // MÓDULO 2: LAVADERO (CARGA RÁPIDA, TARIFAS Y GASTOS)
+    // -------------------------------------------------------------------
+    function renderWashServices() {
+      const grid = document.getElementById('washServicesGrid');
+      if (!grid) return;
+
+      if (!state.washServices.some((s) => s.id === selectedWashServiceId) && state.washServices.length > 0) {
+        selectedWashServiceId = state.washServices[0].id;
+      }
+
+      grid.innerHTML = state.washServices.map((srv) => {
+        const isSelected = srv.id === selectedWashServiceId;
+        return `
+          <button type="button" onclick="selectWashService('${escapeHtml(srv.id)}')"
+            class="p-5 rounded-lg border-2 text-left cursor-pointer flex items-center justify-between gap-3 ${
+              isSelected
+                ? 'border-navy bg-navy text-white shadow-sm'
+                : 'border-slate-300 bg-white text-graphite hover:bg-slate-50'
+            }">
+            <div>
+              <p class="text-base sm:text-lg font-extrabold">${escapeHtml(srv.name)}</p>
+              <p class="text-xs sm:text-sm ${isSelected ? 'text-slate-200' : 'text-slate-500'}">
+                ${isSelected ? 'Seleccionado' : 'Toque para seleccionar'}
+              </p>
+            </div>
+            <span class="text-xl sm:text-2xl font-extrabold whitespace-nowrap ${isSelected ? 'text-emerald-300' : 'text-navy'}">
+              ${formatMoney(srv.price)}
+            </span>
+          </button>
+        `;
+      }).join('');
+
+      updateWashPaymentButtons();
+    }
+
+    function selectWashService(serviceId) {
+      selectedWashServiceId = serviceId;
+      renderWashServices();
+    }
+
+    function selectWashPayment(method) {
+      selectedWashPayment = method;
+      updateWashPaymentButtons();
+    }
+
+    function updateWashPaymentButtons() {
+      const btnEf = document.getElementById('washPayEfectivo');
+      const btnTr = document.getElementById('washPayTransferencia');
+      if (!btnEf || !btnTr) return;
+
+      if (selectedWashPayment === 'Efectivo') {
+        btnEf.className = 'py-3 px-3 rounded-lg font-bold border-2 border-emerald-700 bg-emerald-700 text-white cursor-pointer text-base';
+        btnTr.className = 'py-3 px-3 rounded-lg font-bold border-2 border-slate-300 bg-white text-graphite hover:bg-slate-100 cursor-pointer text-base';
+      } else {
+        btnEf.className = 'py-3 px-3 rounded-lg font-bold border-2 border-slate-300 bg-white text-graphite hover:bg-slate-100 cursor-pointer text-base';
+        btnTr.className = 'py-3 px-3 rounded-lg font-bold border-2 border-navy bg-navy text-white cursor-pointer text-base';
+      }
+    }
+
+    async function registerWashIncome() {
+      const srv = state.washServices.find((s) => s.id === selectedWashServiceId);
+      if (!srv) {
+        showToast('Seleccione un servicio de lavado.');
+        return;
+      }
+
+      const vehicleInput = document.getElementById('washVehicle');
+      const vehicle = vehicleInput ? vehicleInput.value.trim() : '';
+
+      state.transactions.unshift({
+        id: 'tx_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+        date: new Date().toISOString(),
+        business: 'lavadero',
+        type: 'ingreso',
+        category: srv.name,
+        washCategory: srv.category || '1p',
+        detail: vehicle || 'Sin patente / interno',
+        payment: selectedWashPayment,
+        amount: Number(srv.price) || 0
+      });
+
+      if (vehicleInput) vehicleInput.value = '';
+      renderAll();
+      await persistState();
+      showToast(`Lavado registrado: ${srv.name} (${formatMoney(srv.price)}).`);
+    }
+
+    async function handleWashExpense(event) {
+      event.preventDefault();
+      const category = document.getElementById('washExpCategory').value;
+      const amount = Number(document.getElementById('washExpAmount').value) || 0;
+      const payment = document.getElementById('washExpPayment').value;
+      const detail = document.getElementById('washExpDetail').value.trim();
+
+      if (amount <= 0) {
+        showToast('Ingrese un monto válido.');
+        return;
+      }
+
+      state.transactions.unshift({
+        id: 'tx_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+        date: new Date().toISOString(),
+        business: 'lavadero',
+        type: 'egreso',
+        category,
+        detail: detail || category,
+        payment,
+        amount
+      });
+
+      document.getElementById('formWashExpense').reset();
+      renderAll();
+      await persistState();
+      showToast(`Gasto de ${formatMoney(amount)} registrado en Lavadero.`);
+    }
+
+    function openTariffsModal() {
+      const container = document.getElementById('tariffsInputsContainer');
+      if (!container) return;
+      container.innerHTML = state.washServices.map((srv) => `
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-slate-50 p-3 rounded-lg border border-slate-200">
+          <label class="font-bold text-graphite text-sm sm:text-base">${escapeHtml(srv.name)}</label>
+          <div class="flex items-center gap-2">
+            <span class="font-bold text-slate-600">$</span>
+            <input type="number" min="0" step="100" required
+              data-service-id="${escapeHtml(srv.id)}"
+              value="${Number(srv.price) || 0}"
+              class="tariff-price-input w-36 p-2.5 border-2 border-slate-300 rounded-lg bg-white font-bold text-navy focus:border-navy outline-none" />
+          </div>
+        </div>
+      `).join('');
+      openModal('modalTariffs');
+    }
+
+    async function saveTariffs(event) {
+      event.preventDefault();
+      const inputs = document.querySelectorAll('.tariff-price-input');
+      inputs.forEach((inp) => {
+        const id = inp.getAttribute('data-service-id');
+        const srv = state.washServices.find((s) => s.id === id);
+        if (srv) {
+          srv.price = Math.max(0, Number(inp.value) || 0);
+        }
+      });
+
+      closeModal('modalTariffs');
+      renderAll();
+      await persistState();
+      showToast('Tarifas del lavadero actualizadas.');
+    }
+
+    function renderWashTransactions() {
+      const tbody = document.getElementById('washTransactionsBody');
+      if (!tbody) return;
+      const rows = state.transactions.filter((t) => t.business === 'lavadero').slice(0, 30);
+
+      if (rows.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="6" class="py-6 text-center text-slate-500">No hay movimientos registrados en el lavadero.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = rows.map((t) => `
+        <tr class="hover:bg-slate-50">
+          <td class="py-3 px-3 whitespace-nowrap text-slate-600">${escapeHtml(formatDateTimeShort(t.date))}</td>
+          <td class="py-3 px-3">
+            <span class="px-2.5 py-1 rounded text-xs font-bold ${t.type === 'ingreso' ? 'bg-emerald-100 text-emerald-900' : 'bg-rose-100 text-rose-900'}">
+              ${t.type === 'ingreso' ? 'Ingreso' : 'Egreso'}
+            </span>
+          </td>
+          <td class="py-3 px-3">
+            <span class="font-semibold text-graphite">${escapeHtml(t.category)}</span>
+            ${t.detail && t.detail !== t.category ? `<span class="text-slate-500"> — ${escapeHtml(t.detail)}</span>` : ''}
+          </td>
+          <td class="py-3 px-3">${escapeHtml(t.payment)}</td>
+          <td class="py-3 px-3 text-right font-bold whitespace-nowrap ${t.type === 'ingreso' ? 'text-emerald-800' : 'text-rose-800'}">
+            ${t.type === 'ingreso' ? '+' : '-'}${formatMoney(t.amount)}
+          </td>
+          <td class="py-3 px-3 text-center">
+            <button type="button" onclick="confirmDeleteTransaction('${escapeHtml(t.id)}')"
+              class="px-3 py-1 text-xs font-bold text-rose-900 border border-rose-300 hover:bg-rose-50 rounded cursor-pointer">
+              Anular
+            </button>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    function confirmDeleteTransaction(txId) {
+      openConfirmModal(
+        '¿Seguro que desea anular este movimiento? Se descontará de la caja y los totales.',
+        'Sí, Anular',
+        async () => {
+          state.transactions = state.transactions.filter((t) => t.id !== txId);
+          renderAll();
+          await persistState();
+          showToast('Movimiento anulado.');
+        }
+      );
+    }
+
+    // -------------------------------------------------------------------
+    // MÓDULO 3: RESUMEN, CAJA, FILTROS Y EXPORTACIÓN
+    // -------------------------------------------------------------------
+    function setSummaryPeriod(period) {
+      summaryPeriod = period;
+      summarySpecificMonth = '';
+      summarySpecificDate = '';
+      const monthPicker = document.getElementById('summaryMonthPicker');
+      const datePicker = document.getElementById('summaryDatePicker');
+      if (monthPicker) monthPicker.value = '';
+      if (datePicker) datePicker.value = '';
+      renderSummary();
+    }
+
+    function setSummaryMonth(val) {
+      if (!val) {
+        setSummaryPeriod('mes');
+        return;
+      }
+      summaryPeriod = 'mes_especifico';
+      summarySpecificMonth = val;
+      summarySpecificDate = '';
+      const datePicker = document.getElementById('summaryDatePicker');
+      if (datePicker) datePicker.value = '';
+      renderSummary();
+    }
+
+    function setSummaryDate(val) {
+      if (!val) {
+        setSummaryPeriod('hoy');
+        return;
+      }
+      summaryPeriod = 'fecha_exacta';
+      summarySpecificDate = val;
+      summarySpecificMonth = '';
+      const monthPicker = document.getElementById('summaryMonthPicker');
+      if (monthPicker) monthPicker.value = '';
+      renderSummary();
+    }
+
+    function setSummaryTypeFilter(type) {
+      summaryTypeFilter = type;
+      renderSummary();
+    }
+
+    function getPeriodLabel() {
+      if (summaryPeriod === 'hoy') return 'Hoy';
+      if (summaryPeriod === 'semana') return 'Esta Semana';
+      if (summaryPeriod === 'mes') return 'Este Mes';
+      if (summaryPeriod === 'todo') return 'Todo el Historial';
+      if (summaryPeriod === 'mes_especifico' && summarySpecificMonth) {
+        const [y, m] = summarySpecificMonth.split('-');
+        const d = new Date(Number(y), Number(m) - 1, 1);
+        return d.toLocaleDateString('es-AR', { month: 'long', year: 'numeric' });
+      }
+      if (summaryPeriod === 'fecha_exacta' && summarySpecificDate) {
+        const [y, m, day] = summarySpecificDate.split('-');
+        return `${day}/${m}/${y}`;
+      }
+      return 'Este Mes';
+    }
+
+    function getFilteredTransactions() {
+      const now = new Date();
+      return state.transactions.filter((t) => {
+        const d = new Date(t.date);
+        if (isNaN(d.getTime())) return false;
+
+        if (summaryPeriod === 'hoy') {
+          return isSameLocalDay(d, now);
+        }
+        if (summaryPeriod === 'semana') {
+          const startOfWeek = new Date(now);
+          const day = startOfWeek.getDay();
+          const diff = day === 0 ? 6 : day - 1; // Lunes como inicio de semana
+          startOfWeek.setDate(startOfWeek.getDate() - diff);
+          startOfWeek.setHours(0, 0, 0, 0);
+          return d >= startOfWeek;
+        }
+        if (summaryPeriod === 'mes') {
+          return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth();
+        }
+        if (summaryPeriod === 'mes_especifico' && summarySpecificMonth) {
+          const [y, m] = summarySpecificMonth.split('-');
+          return d.getFullYear() === Number(y) && (d.getMonth() + 1) === Number(m);
+        }
+        if (summaryPeriod === 'fecha_exacta' && summarySpecificDate) {
+          const [y, m, day] = summarySpecificDate.split('-');
+          return d.getFullYear() === Number(y) && (d.getMonth() + 1) === Number(m) && d.getDate() === Number(day);
+        }
+        return true; // 'todo'
+      });
+    }
+
+    function renderSummary() {
+      // Actualizar estilo de botones de período
+      ['hoy', 'semana', 'mes', 'todo'].forEach((p) => {
+        const btn = document.getElementById('period-' + p);
+        if (!btn) return;
+        const borderLeft = p === 'hoy' ? '' : ' border-l-2 border-navy';
+        if (summaryPeriod === p) {
+          btn.className = 'period-btn px-4 sm:px-5 py-2.5 text-sm sm:text-base font-bold cursor-pointer bg-navy text-white' + borderLeft;
+        } else {
+          btn.className = 'period-btn px-4 sm:px-5 py-2.5 text-sm sm:text-base font-bold cursor-pointer bg-white text-navy hover:bg-slate-100' + borderLeft;
+        }
+      });
+
+      // Actualizar estilo de botones de filtro de tipo
+      ['todos', 'egreso', 'ingreso'].forEach((ft) => {
+        const btn = document.getElementById('filterType-' + ft);
+        if (!btn) return;
+        const borderLeft = ft === 'todos' ? '' : ' border-l border-slate-300';
+        if (summaryTypeFilter === ft) {
+          btn.className = 'px-3.5 py-2 text-sm font-bold cursor-pointer bg-navy text-white' + borderLeft;
+        } else {
+          btn.className = 'px-3.5 py-2 text-sm font-bold cursor-pointer bg-white text-graphite hover:bg-slate-100' + borderLeft;
+        }
+      });
+
+      const label = getPeriodLabel();
+      const arqueoLbl = document.getElementById('arqueoPeriodLabel');
+      const detailLbl = document.getElementById('detailPeriodLabel');
+      if (arqueoLbl) arqueoLbl.textContent = label;
+      if (detailLbl) detailLbl.textContent = label;
+
+      const list = getFilteredTransactions();
+
+      let cashIn = 0, cashOut = 0, bankIn = 0, bankOut = 0;
+      let rentalIn = 0, rentalOut = 0, washIn = 0, washOut = 0;
+      let washCount = 0, wash1PCount = 0, wash2PCount = 0;
+      const rentalStayIds = new Set();
+      let rentalLegacyCount = 0;
+
+      list.forEach((t) => {
+        const amt = Number(t.amount) || 0;
+        const isCash = t.payment === 'Efectivo';
+
+        if (t.type === 'ingreso') {
+          if (isCash) cashIn += amt;
+          else bankIn += amt;
+
+          if (t.business === 'alquileres') {
+            rentalIn += amt;
+            if (t.stayId) rentalStayIds.add(t.stayId);
+            else rentalLegacyCount++;
+          } else if (t.business === 'lavadero') {
+            washIn += amt;
+            washCount++;
+            if (t.washCategory === '2p' || String(t.category || '').includes('2 Pisos')) {
+              wash2PCount++;
+            } else {
+              wash1PCount++;
+            }
+          }
+        } else {
+          if (isCash) cashOut += amt;
+          else bankOut += amt;
+
+          if (t.business === 'alquileres') rentalOut += amt;
+          else if (t.business === 'lavadero') washOut += amt;
+        }
+      });
+
+      const setTxt = (id, val) => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = val;
+      };
+
+      setTxt('cashIn', formatMoney(cashIn));
+      setTxt('cashOut', formatMoney(cashOut));
+      setTxt('cashBalance', formatMoney(cashIn - cashOut));
+
+      setTxt('bankIn', formatMoney(bankIn));
+      setTxt('bankOut', formatMoney(bankOut));
+      setTxt('bankBalance', formatMoney(bankIn - bankOut));
+
+      const totalIn = rentalIn + washIn;
+      const totalOut = rentalOut + washOut;
+      setTxt('totalIn', formatMoney(totalIn));
+      setTxt('totalOut', formatMoney(totalOut));
+      setTxt('totalNet', formatMoney(totalIn - totalOut));
+
+      setTxt('rentalStaysCount', String(rentalStayIds.size + rentalLegacyCount));
+      setTxt('rentalIn', formatMoney(rentalIn));
+      setTxt('rentalOut', formatMoney(rentalOut));
+      setTxt('rentalNet', formatMoney(rentalIn - rentalOut));
+
+      setTxt('washCount', String(washCount));
+      setTxt('wash1PCount', String(wash1PCount));
+      setTxt('wash2PCount', String(wash2PCount));
+      setTxt('washIn', formatMoney(washIn));
+      setTxt('washOut', formatMoney(washOut));
+      setTxt('washNet', formatMoney(washIn - washOut));
+
+      // Tabla de detalle
+      const tbody = document.getElementById('summaryTransactionsBody');
+      if (!tbody) return;
+
+      const filteredRows = list.filter((t) => {
+        if (summaryTypeFilter === 'todos') return true;
+        return t.type === summaryTypeFilter;
+      });
+
+      if (filteredRows.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="6" class="py-6 text-center text-slate-500">No hay movimientos para el período seleccionado.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = filteredRows.map((t) => `
+        <tr class="hover:bg-slate-50">
+          <td class="py-3 px-3 whitespace-nowrap text-slate-600">${escapeHtml(formatDateTimeShort(t.date))}</td>
+          <td class="py-3 px-3 font-semibold text-navy">${t.business === 'alquileres' ? 'Alquileres' : 'Lavadero'}</td>
+          <td class="py-3 px-3">
+            <span class="px-2.5 py-1 rounded text-xs font-bold ${t.type === 'ingreso' ? 'bg-emerald-100 text-emerald-900' : 'bg-rose-100 text-rose-900'}">
+              ${t.type === 'ingreso' ? 'Ingreso' : 'Egreso'}
+            </span>
+          </td>
+          <td class="py-3 px-3">
+            <span class="font-semibold text-graphite">${escapeHtml(t.category)}</span>
+            ${t.detail && t.detail !== t.category ? `<span class="text-slate-500"> — ${escapeHtml(t.detail)}</span>` : ''}
+          </td>
+          <td class="py-3 px-3">${escapeHtml(t.payment)}</td>
+          <td class="py-3 px-3 text-right font-bold whitespace-nowrap ${t.type === 'ingreso' ? 'text-emerald-800' : 'text-rose-800'}">
+            ${t.type === 'ingreso' ? '+' : '-'}${formatMoney(t.amount)}
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    function exportToCSV() {
+      const list = getFilteredTransactions();
+      if (list.length === 0) {
+        showToast('No hay movimientos en este período para descargar.');
+        return;
+      }
+
+      const headers = ['Fecha y Hora', 'Negocio', 'Tipo', 'Categoria', 'Detalle', 'Medio de Pago', 'Monto'];
+      const rows = list.map((t) => [
+        formatDateTimeShort(t.date),
+        t.business === 'alquileres' ? 'Alquileres' : 'Lavadero',
+        t.type === 'ingreso' ? 'Ingreso' : 'Egreso',
+        t.category || '',
+        t.detail || '',
+        t.payment || '',
+        t.type === 'ingreso' ? Number(t.amount) || 0 : -(Number(t.amount) || 0)
+      ]);
+
+      const csvContent = '\uFEFF' + [headers, ...rows]
+        .map((r) => r.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(';'))
+        .join('\n');
+
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `resumen_${getPeriodLabel().replace(/[^a-zA-Z0-9]/g, '_')}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast('Archivo CSV descargado.');
+    }
+
+    // -------------------------------------------------------------------
+    // COPIA DE SEGURIDAD, RESTAURACIÓN, REINICIO Y VINCULACIÓN
+    // -------------------------------------------------------------------
+    function exportBackupJSON() {
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const todayStr = new Date().toISOString().slice(0, 10);
+      a.href = url;
+      a.download = `copia_seguridad_gestion_${todayStr}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast('Copia de seguridad descargada.');
+    }
+
+    function triggerImportBackup() {
+      const input = document.getElementById('importBackupInput');
+      if (input) input.click();
+    }
+
+    function handleImportBackupFile(event) {
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = async (e) => {
+        try {
+          const parsed = JSON.parse(e.target.result);
+          state = normalizeState(parsed);
+          renderAll();
+          await persistState();
+          showToast('Copia de seguridad restaurada correctamente.');
+        } catch (err) {
+          showToast('El archivo seleccionado no es una copia de seguridad válida.');
+        } finally {
+          event.target.value = '';
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    function confirmResetData() {
+      openConfirmModal(
+        '¿Seguro que desea borrar todos los movimientos y liberar las 4 habitaciones? Esta acción dejará el sistema en cero.',
+        'Sí, Reiniciar Todo',
+        async () => {
+          const currentTariffs = state.washServices;
+          state = createEmptyState();
+          state.washServices = currentTariffs;
+          renderAll();
+          await persistState();
+          showToast('Sistema reiniciado en cero.');
+        }
+      );
+    }
+
+    function openSyncModal() {
+      const inp = document.getElementById('syncCodeInput');
+      if (inp) inp.value = syncCode;
+      const uidEl = document.getElementById('deviceUserIdDisplay');
+      if (uidEl) {
+        uidEl.textContent = currentUser ? currentUser.uid : 'Modo local (sin conexión a la nube)';
+      }
+      openModal('modalSync');
+    }
+
+    async function saveSyncCode(event) {
+      event.preventDefault();
+      const inp = document.getElementById('syncCodeInput');
+      const newCode = sanitizeSyncCode(inp ? inp.value : 'principal');
+      syncCode = newCode;
+      await idbSet('sync_code', syncCode);
+
+      // Cargar datos locales de ese código si existen
+      const saved = await idbGet('app_state_' + syncCode);
+      if (saved) {
+        state = normalizeState(saved);
+        renderAll();
+      }
+
+      closeModal('modalSync');
+      if (db && currentUser) {
+        setSyncBadge('offline', `Conectando (${syncCode})...`);
+        subscribeToCloud();
+        showToast(`Vinculado al código: ${syncCode}`);
+      } else {
+        setSyncBadge('offline', `Guardado local (${syncCode})`);
+        showToast(`Código actualizado a: ${syncCode}`);
+      }
+    }
+
+    // -------------------------------------------------------------------
+    // RENDER GENERAL E INICIO DE LA APLICACIÓN
+    // -------------------------------------------------------------------
+    function renderAll() {
+      if (!state || !Array.isArray(state.rooms)) return;
+      renderRentalAlerts();
+      renderRooms();
+      renderRentalTransactions();
+      renderWashServices();
+      renderWashTransactions();
+      renderSummary();
+    }
+
+    // Exponer funciones al ámbito global para los atributos onclick/onsubmit del HTML
+    window.switchTab = switchTab;
+    window.openModal = openModal;
+    window.closeModal = closeModal;
+    window.openRoomModal = openRoomModal;
+    window.updateCheckInBalance = updateCheckInBalance;
+    window.handleCheckIn = handleCheckIn;
+    window.collectRoomBalance = collectRoomBalance;
+    window.setRoomCleaning = setRoomCleaning;
+    window.cancelRoomStay = cancelRoomStay;
+    window.markRoomFreeFromCleaning = markRoomFreeFromCleaning;
+    window.handleRentalExpense = handleRentalExpense;
+    window.selectWashService = selectWashService;
+    window.selectWashPayment = selectWashPayment;
+    window.registerWashIncome = registerWashIncome;
+    window.handleWashExpense = handleWashExpense;
+    window.openTariffsModal = openTariffsModal;
+    window.saveTariffs = saveTariffs;
+    window.confirmDeleteTransaction = confirmDeleteTransaction;
+    window.setSummaryPeriod = setSummaryPeriod;
+    window.setSummaryMonth = setSummaryMonth;
+    window.setSummaryDate = setSummaryDate;
+    window.setSummaryTypeFilter = setSummaryTypeFilter;
+    window.exportToCSV = exportToCSV;
+    window.exportBackupJSON = exportBackupJSON;
+    window.triggerImportBackup = triggerImportBackup;
+    window.handleImportBackupFile = handleImportBackupFile;
+    window.confirmResetData = confirmResetData;
+    window.openSyncModal = openSyncModal;
+    window.saveSyncCode = saveSyncCode;
+
+    // Botón de confirmación del modal genérico
+    const confirmBtn = document.getElementById('confirmActionBtn');
+    if (confirmBtn) {
+      confirmBtn.addEventListener('click', async () => {
+        const fn = pendingConfirmAction;
+        pendingConfirmAction = null;
+        closeModal('modalConfirm');
+        if (typeof fn === 'function') {
+          await fn();
+        }
+      });
+    }
+
+    // Escuchar cambios de conexión Wi-Fi / Datos
+    window.addEventListener('online', () => {
+      if (db && currentUser) {
+        setSyncBadge('online', `Sincronizado (${syncCode})`);
+      }
+    });
+    window.addEventListener('offline', () => {
+      setSyncBadge('offline', `Sin Wi-Fi — Guardado local (${syncCode})`);
+    });
+
+    // Arranque inmediato de la app
+    async function bootstrap() {
+      updateHeaderDate();
+      const savedCode = await idbGet('sync_code');
+      if (savedCode) {
+        syncCode = sanitizeSyncCode(savedCode);
+      }
+
+      const savedState = await idbGet('app_state_' + syncCode);
+      if (savedState) {
+        state = normalizeState(savedState);
+      }
+
+      switchTab('alquileres');
+      renderAll();
+
+      // Conectar con Firebase en segundo plano sin trabar la pantalla
+      initFirebaseSync();
+    }
+
+    bootstrap();
+  </script>
+</body>
+</html>
